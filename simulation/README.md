@@ -82,3 +82,11 @@ Regional variations are parameterized in `data/locations.py` (`LocationSpec`) us
 | `srinagar` | `hostel-srinagar-01` | 1.22 | 0.75 | 0.95 | Oct–Apr |
 | `mumbai` | `hostel-mumbai-01` | 0.80 | 1.12 | 1.05 | Dec–Jan |
 | `bengaluru` | `hostel-bengaluru-01` | 0.85 | 0.85 | 1.02 | Nov–Feb |
+
+### Interpretation of Extreme Cold-Climate Peaks (Shimla `136.73 kW`, Srinagar `216.87 kW`)
+
+Although each hostel's nominal electrical feeder capacity is `60.0 kW`, extreme cold events in `shimla` (`-7.6°C`) and `srinagar` (`-15.3°C`, `HDD = 33.3°C`) produce peak synthetic baselines of `136.73 kW` and `216.87 kW`.
+
+- **Mathematical Cause (Intentional Unconstrained Demand):** In `simulation/hostel.py`, below `9.0` HDD (`9.0°C`), a quadratic term (`0.14 * (HDD - 9.0)^2`) models uncoordinated plug-in electric space heaters across 200 students (100 twin rooms running `~1.5–2.0 kW` heaters simultaneously during morning peaks, `_HEATING_ACTIVITY_FACTOR[7] = 1.34`, scaled by `heating_scale = 1.22`).
+- **Physical Interpretation:** These values represent **unconstrained requested electricity demand** on an uninsulated building with electric resistive heating, **not physically deliverable electricity** on a `60 kW` feeder (which would trip protection breakers without load curtailment or non-electric heating). They are intentionally **not** clipped at `60.0 kW` so baseline overload detection remains observable.
+- **No Metered Data:** No real-world hostel electricity meter measurements are present anywhere in this repository; all energy values are synthetic.

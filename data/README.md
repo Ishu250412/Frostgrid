@@ -98,8 +98,10 @@ Provenance and SHA-256 checksums for generated datasets are tracked in `data/met
 
 Weather data provided by [Open-Meteo](https://open-meteo.com/) (Historical Weather API: https://open-meteo.com/en/docs/historical-weather-api).
 
-- **Underlying Data License:** Creative Commons Attribution 4.0 International ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Attribution format: `Weather data by Open-Meteo.com` with links to Open-Meteo and CC BY 4.0, plus indication of modifications (preprocessing adds derived temporal, degree-day, and cyclical features).
-- **API Tier Terms:** Per Open-Meteo Terms of Use (https://open-meteo.com/en/terms), the free API tier is limited to **non-commercial** use; commercial deployments require a paid Open-Meteo commercial plan. Upstream meteorological reanalysis sources (e.g., Copernicus/ERA5) may carry additional upstream terms if redistributed (`license_review_status: "pending"` in `data/metadata/weather_metadata.json`).
+- **Verification Date & Authoritative Sources (2026-12-17):** Verified against Open-Meteo Terms of Use (https://open-meteo.com/en/terms) and Historical Weather API documentation (https://open-meteo.com/en/docs/historical-weather-api).
+- **Underlying Data License & Redistribution:** Creative Commons Attribution 4.0 International ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Data may be shared and adapted provided proper credit (`"Weather data by Open-Meteo.com"` linked to `https://open-meteo.com/`), a link to CC BY 4.0, and an indication of modifications (preprocessing adds derived temporal, degree-day, and cyclical features) are included. Raw/processed CSVs remain excluded from Git in this repository.
+- **API Usage & Hackathon Status:** Open-Meteo's Free API tier is restricted to **non-commercial** use (including non-profit, academic, and hackathon R&D within free rate limits of `<10,000` calls/day, `5,000`/hr, `600`/min). Any future commercial production deployment requires a paid Open-Meteo commercial API plan, and `license_review_status: "pending"` is intentionally preserved in `data/metadata/weather_metadata*.json` pending formal commercial/upstream-reanalysis legal review.
+- **Absence of Real Meter Data:** The weather datasets contain zero measured electricity consumption; all hostel demand figures are synthetic.
 
 ## Limitations
 
