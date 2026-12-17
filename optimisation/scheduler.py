@@ -14,6 +14,11 @@ Fallback chain for ``strategy="milp"``:
 - Greedy cannot place everything either → ERROR (greedy is a heuristic, so after a MILP failure
   its "could not place" is not a proof of infeasibility).
 
+``strategy="uncontrolled"`` (every appliance at its requested slot) is the "before" picture.
+If it breaks capacity it is INFEASIBLE with no allocations, but its metrics (peak, cost, delay 0,
+capacity_violations) are still reported, because they are real numbers for that run. Failed
+MILP/greedy runs have no schedule, so their metrics stay null.
+
 A schedule is only ever returned as OPTIMAL/FEASIBLE after ``validate_schedule`` returns no
 violations. Invalid input raises ``InputValidationError`` (structured, not retryable).
 """
@@ -54,6 +59,9 @@ class _Final:
     assignment: Assignment | None  # None unless status is OPTIMAL/FEASIBLE
     notes: tuple[str, ...]
     objective: float | None = None
+    # Only for an INFEASIBLE uncontrolled run: the "before" placement, used for metrics but
+    # never published as allocations.
+    reference_assignment: Assignment | None = None
 
 
 # --------------------------------------------------------------------------- helpers
@@ -156,8 +164,11 @@ def _run_uncontrolled(forecast: Mapping[str, Any] | ForecastResponse, problem: P
     if not bad:
         notes = ("uncontrolled schedule (every appliance at its requested slot) passed validation",)
         return _Final("FEASIBLE", "uncontrolled", assignment, notes)
-    notes = (f"uncontrolled schedule is not valid: {_describe(bad)}",)
-    return _Final("INFEASIBLE", "uncontrolled", None, notes)
+    notes = (
+        f"uncontrolled schedule is not valid: {_describe(bad)}. Metrics describe this "
+        "uncontrolled run (the 'before' picture); it is not published as a schedule",
+    )
+    return _Final("INFEASIBLE", "uncontrolled", None, notes, reference_assignment=assignment)
 
 
 # --------------------------------------------------------------------------- public API
@@ -197,7 +208,8 @@ def optimise(
     if problem.overloaded_slots:
         notes.insert(0, baseline_overload_message(problem))
 
-    metrics = schedule_metrics(problem, final.assignment, tariff)
+    measured = final.assignment if final.assignment is not None else final.reference_assignment
+    metrics = schedule_metrics(problem, measured, tariff)
     response = ScheduleResponse(
         facility_id=problem.facility_id,
         forecast_id=problem.forecast_id,

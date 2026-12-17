@@ -20,6 +20,7 @@ from optimisation.milp import solve_milp
 from optimisation.models import ScheduleOutcome, ScheduleResponse, to_allocations
 from optimisation.problem import InputValidationError, build_problem
 from optimisation.scheduler import optimise
+from optimisation.uncontrolled import uncontrolled_assignment
 from optimisation.validator import validate_schedule
 from simulation.hostel import NUM_SLOTS, flat_forecast
 from simulation.tariff import tariff_for_slots
@@ -413,3 +414,55 @@ def test_no_overload_means_no_admin_warning() -> None:
     diag = optimise(fc, apps, tariff)["diagnostics"]
     assert diag["baseline_overload_slots"] == []
     assert "ADMINISTRATOR" not in diag["message"]
+
+
+# --------------------------------------------------------------------------- uncontrolled "before"
+
+
+def test_infeasible_uncontrolled_still_reports_before_metrics() -> None:
+    # Headroom 15 kW (40 + 5 safe vs 60). a runs slots 0-1, b runs slot 1:
+    # slot 1 has 45 + 20 = 65 kW safe > 60 → 1 violation; point peak 40 + 20 = 60 kW.
+    fc = forecast(40.0, 5.0)
+    apps = [appliance("a", required_slots=2, requested_slot=0, earliest_slot=0, latest_slot=5),
+            appliance("b", required_slots=1, requested_slot=1, earliest_slot=0, latest_slot=5)]
+    result = optimise(fc, apps, [9.0] * NUM_SLOTS, strategy="uncontrolled")
+    ScheduleResponse.model_validate(result)
+    assert result["status"] == "INFEASIBLE"
+    assert result["allocations"] == []  # never published
+    assert result["original_peak_kw"] == result["optimised_peak_kw"] == 60.0
+    assert result["peak_reduction_percent"] == 0.0
+    assert result["capacity_violations"] == 1
+    diag = result["diagnostics"]
+    assert diag["energy_cost_inr"] == 270.0  # (2 x 10 + 1 x 10) kWh x 9 INR
+    assert diag["total_delay_slots"] == 0
+    assert diag["priority_weighted_delay_slots"] == 0
+    assert "not published" in diag["message"]
+
+
+@pytest.mark.parametrize("name", SCENARIO_FIXTURES)
+def test_uncontrolled_metrics_match_direct_computation(name: str) -> None:
+    fc, apps, tariff = scenario(name)
+    problem = build_problem(fc, apps)
+    expected = schedule_metrics(problem, uncontrolled_assignment(problem), tariff)
+    result = optimise(fc, apps, tariff, strategy="uncontrolled")
+    assert result["optimised_peak_kw"] == expected["optimised_peak_kw"] == expected["original_peak_kw"]
+    assert result["capacity_violations"] == expected["capacity_violations"]
+    assert result["diagnostics"]["energy_cost_inr"] == expected["energy_cost_inr"]
+    assert result["diagnostics"]["total_delay_slots"] == 0
+    if result["status"] == "INFEASIBLE":
+        assert result["capacity_violations"] > 0 and result["allocations"] == []
+
+
+def test_uncontrolled_overload_counts_every_slot() -> None:
+    result = optimise(load("forecast_overload.json"), load("appliances.json"), strategy="uncontrolled")
+    assert result["status"] == "INFEASIBLE"
+    assert result["capacity_violations"] == NUM_SLOTS
+    assert result["optimised_peak_kw"] == result["original_peak_kw"]
+
+
+def test_failed_milp_and_greedy_metrics_stay_null() -> None:
+    fc, apps = load("forecast_overload.json"), load("appliances.json")
+    for strategy in ("milp", "greedy"):
+        result = optimise(fc, apps, strategy=strategy)
+        assert result["optimised_peak_kw"] is None
+        assert result["capacity_violations"] is None
