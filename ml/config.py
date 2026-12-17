@@ -45,7 +45,7 @@ MODEL_VERSION = "1.0.0"
 
 # Weather configuration
 HEATING_BALANCE_TEMP_C = 18.0
-
+COOLING_BALANCE_TEMP_C = 24.0
 
 # Forecast features
 LAG_HOURS = (1, 24, 48, 168)
