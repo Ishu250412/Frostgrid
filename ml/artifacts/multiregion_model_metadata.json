@@ -120,17 +120,17 @@
         "dataset_sha256": "dbfeca6f83450dcfb5f6b6bb21e30428541e543a40fe38ea2c2062ff83eb817e",
         "source_weather_sha256": "a33140964c7419502bce8e09c9bec092b8fb706ca3648b1ac8b06a9418d2b6e2"
     },
-    "training_duration_seconds": 54.322,
-    "single_24h_inference_latency_ms": 261.54,
+    "training_duration_seconds": 56.96,
+    "single_24h_inference_latency_ms": 342.8,
     "memory_profile": {
-        "process_rss_before_mb": 145.57,
-        "process_rss_after_mb": 428.6,
+        "process_rss_before_mb": 145.73,
+        "process_rss_after_mb": 389.96,
         "tracemalloc_peak_mb": 223.58
     },
     "artifact_path": "ml/artifacts/multiregion_rf_model.joblib",
     "artifact_size_bytes": 14028225,
     "artifact_size_mb": 13.378,
-    "trained_at_utc": "2026-12-17T07:41:42.130465+00:00",
+    "trained_at_utc": "2026-12-17T07:56:29.484191+00:00",
     "library_versions": {
         "python": "3.12.6",
         "numpy": "2.5.5",

@@ -1,6 +1,6 @@
 {
     "model_version": "1.0.0-multiregion",
-    "evaluated_at_utc": "2026-12-17T07:43:47.229525+00:00",
+    "evaluated_at_utc": "2026-12-17T08:01:52.826724+00:00",
     "is_synthetic_demand": true,
     "conditional_on_perfect_weather_information": true,
     "chronological_summer_note": "With chronological 70/15/15 splitting over 2023-2025, the untouched test period spans 2025-07-20 to 2025-12-31 (0 rows in Mar-Jun); warm-weather cooling performance in test is therefore reported via warm_cooling_active (cooling_degree > 0).",
