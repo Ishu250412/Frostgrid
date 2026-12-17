@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -18,8 +19,14 @@ from data.locations import LOCATION_REGISTRY, resolve_facility_location
 from ml.baseline import forecast_seasonal_naive
 from ml.config import (
     ARTIFACT_DIR,
+    CALIBRATION_ARTIFACT_NAME,
     HISTORY_HOURS,
+    MODEL_ARTIFACT_NAME,
+    MODEL_METADATA_NAME,
     MODEL_VERSION,
+    MULTIREGION_CALIBRATION_ARTIFACT_NAME,
+    MULTIREGION_MODEL_ARTIFACT_NAME,
+    MULTIREGION_MODEL_METADATA_NAME,
     SCHEMA_VERSION,
     SEASONAL_PERIOD_HOURS,
 )
@@ -36,18 +43,7 @@ from ml.schemas import (
     ForecastSlot,
     ForecastSource,
 )
-from ml.train import (
-    MODEL_ARTIFACT_PATH,
-    MODEL_METADATA_PATH,
-    MULTIREGION_MODEL_ARTIFACT_PATH,
-    MULTIREGION_MODEL_METADATA_PATH,
-)
-from ml.uncertainty import (
-    CALIBRATION_ARTIFACT_PATH,
-    MULTIREGION_CALIBRATION_ARTIFACT_PATH,
-    load_uncertainty_calibration,
-    resolve_calibration_margin,
-)
+from ml.uncertainty import load_uncertainty_calibration, resolve_calibration_margin
 
 
 def _validate_timezone(tz_name: str) -> ZoneInfo:
@@ -209,8 +205,8 @@ def _load_calibration_bundle(
     artifact_dir: Path,
 ) -> tuple[dict[str, Any], bool]:
     """Load multi-region calibration if present, else fall back to Jaipur calibration."""
-    mr_calib_path = artifact_dir / MULTIREGION_CALIBRATION_ARTIFACT_PATH.name
-    sc_calib_path = artifact_dir / CALIBRATION_ARTIFACT_PATH.name
+    mr_calib_path = artifact_dir / MULTIREGION_CALIBRATION_ARTIFACT_NAME
+    sc_calib_path = artifact_dir / CALIBRATION_ARTIFACT_NAME
 
     if mr_calib_path.exists():
         return load_uncertainty_calibration(mr_calib_path), True
@@ -226,10 +222,10 @@ def _load_model_and_metadata(
     prefer_multiregion: bool = True,
 ) -> tuple[Any, str, tuple[str, ...]]:
     """Load validated multi-region or single-city Random Forest artifact."""
-    mr_model_path = artifact_dir / MULTIREGION_MODEL_ARTIFACT_PATH.name
-    mr_meta_path = artifact_dir / MULTIREGION_MODEL_METADATA_PATH.name
-    sc_model_path = artifact_dir / MODEL_ARTIFACT_PATH.name
-    sc_meta_path = artifact_dir / MODEL_METADATA_PATH.name
+    mr_model_path = artifact_dir / MULTIREGION_MODEL_ARTIFACT_NAME
+    mr_meta_path = artifact_dir / MULTIREGION_MODEL_METADATA_NAME
+    sc_model_path = artifact_dir / MODEL_ARTIFACT_NAME
+    sc_meta_path = artifact_dir / MODEL_METADATA_NAME
 
     if prefer_multiregion and mr_model_path.exists():
         model_path = mr_model_path
@@ -272,9 +268,16 @@ def _seasonal_naive_predictions(
     return np.round(np.maximum(0.0, raw), 3)
 
 
+def _resolve_artifact_dir(artifact_dir: Path | None) -> Path:
+    if artifact_dir is not None:
+        return artifact_dir
+    env_dir = os.environ.get("FROSTGRID_ARTIFACT_DIR")
+    return Path(env_dir) if env_dir else ARTIFACT_DIR
+
+
 def generate_forecast(
     request: ForecastRequest | dict[str, Any],
-    artifact_dir: Path = ARTIFACT_DIR,
+    artifact_dir: Path | None = None,
 ) -> ForecastResponse:
     """Generate a validated 24-hour baseline demand forecast with fallback support.
 
@@ -288,6 +291,7 @@ def generate_forecast(
         ForecastError: Structured error when validation fails, calibration
             artifacts are missing, or neither ML nor fallback can execute.
     """
+    resolved_artifact_dir = _resolve_artifact_dir(artifact_dir)
     req = _parse_request(request)
     tz = _validate_timezone(req.timezone)
     forecast_start = req.forecast_start.astimezone(tz)
@@ -297,12 +301,12 @@ def generate_forecast(
 
     # Calibration is mandatory: never silently default to 0.0 uncertainty
     try:
-        calib, has_multiregion_calib = _load_calibration_bundle(artifact_dir)
+        calib, has_multiregion_calib = _load_calibration_bundle(resolved_artifact_dir)
     except (FileNotFoundError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise ForecastError(
             ForecastErrorCode.CALIBRATION_UNAVAILABLE,
             f"Uncertainty calibration unavailable: {exc}",
-            {"artifact_dir": str(artifact_dir)},
+            {"artifact_dir": str(resolved_artifact_dir)},
         ) from exc
 
     loc_spec = resolve_facility_location(req.facility_id)
@@ -335,7 +339,7 @@ def generate_forecast(
         if can_attempt_ml:
             try:
                 model, loaded_version, feature_columns = _load_model_and_metadata(
-                    artifact_dir,
+                    resolved_artifact_dir,
                     prefer_multiregion=has_multiregion_calib,
                 )
                 model_version = loaded_version

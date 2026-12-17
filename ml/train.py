@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import platform
 import time
@@ -15,7 +16,6 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
-import psutil
 import sklearn
 from sklearn.ensemble import RandomForestRegressor
 
@@ -23,7 +23,11 @@ from ml.config import (
     ARTIFACT_DIR,
     HISTORY_HOURS,
     HORIZON_HOURS,
+    MODEL_ARTIFACT_NAME,
+    MODEL_METADATA_NAME,
     MODEL_VERSION,
+    MULTIREGION_MODEL_ARTIFACT_NAME,
+    MULTIREGION_MODEL_METADATA_NAME,
     RANDOM_SEED,
     TEST_RATIO,
     TIMEZONE,
@@ -46,10 +50,10 @@ from simulation.config import (
     MULTILOCATION_SIMULATION_METADATA_FILE,
 )
 
-MODEL_ARTIFACT_PATH = ARTIFACT_DIR / "baseline_rf_model.joblib"
-MODEL_METADATA_PATH = ARTIFACT_DIR / "model_metadata.json"
-MULTIREGION_MODEL_ARTIFACT_PATH = ARTIFACT_DIR / "multiregion_rf_model.joblib"
-MULTIREGION_MODEL_METADATA_PATH = ARTIFACT_DIR / "multiregion_model_metadata.json"
+MODEL_ARTIFACT_PATH = ARTIFACT_DIR / MODEL_ARTIFACT_NAME
+MODEL_METADATA_PATH = ARTIFACT_DIR / MODEL_METADATA_NAME
+MULTIREGION_MODEL_ARTIFACT_PATH = ARTIFACT_DIR / MULTIREGION_MODEL_ARTIFACT_NAME
+MULTIREGION_MODEL_METADATA_PATH = ARTIFACT_DIR / MULTIREGION_MODEL_METADATA_NAME
 
 
 @dataclass(frozen=True)
@@ -301,8 +305,13 @@ def train_multiregion_model(
     """Train global multi-region RandomForestRegressor with per-city chronological splits."""
     start_time = time.perf_counter()
     tracemalloc.start()
-    proc = psutil.Process()
-    rss_before_mb = proc.memory_info().rss / (1024 * 1024)
+    try:
+        psutil_mod = importlib.import_module("psutil")
+        proc = psutil_mod.Process()
+        rss_before_mb: float | None = proc.memory_info().rss / (1024 * 1024)
+    except ImportError:
+        proc = None
+        rss_before_mb = None
 
     df, sim_metadata = load_verified_multiregion_data()
     if exclude_locations:
@@ -388,7 +397,9 @@ def train_multiregion_model(
     duration_sec = round(time.perf_counter() - start_time, 3)
     _, peak_traced_bytes = tracemalloc.get_traced_memory()
     tracemalloc.stop()
-    rss_after_mb = proc.memory_info().rss / (1024 * 1024)
+    rss_after_mb: float | None = (
+        proc.memory_info().rss / (1024 * 1024) if proc is not None else None
+    )
 
     # Measure single 24h recursive inference latency
     _, sample_wx, sample_base, sample_origins = val_sel_groups[0]
@@ -437,8 +448,8 @@ def train_multiregion_model(
         "training_duration_seconds": duration_sec,
         "single_24h_inference_latency_ms": inference_latency_ms,
         "memory_profile": {
-            "process_rss_before_mb": round(rss_before_mb, 2),
-            "process_rss_after_mb": round(rss_after_mb, 2),
+            "process_rss_before_mb": round(rss_before_mb, 2) if rss_before_mb is not None else None,
+            "process_rss_after_mb": round(rss_after_mb, 2) if rss_after_mb is not None else None,
             "tracemalloc_peak_mb": round(peak_traced_bytes / (1024 * 1024), 2),
         },
         "artifact_path": str(model_path.relative_to(artifact_dir.parents[1])).replace("\\", "/"),

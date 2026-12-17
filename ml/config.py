@@ -1,5 +1,6 @@
 """Central configuration for FrostGrid forecasting."""
 
+import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -11,7 +12,17 @@ RAW_DATA_DIR = DATA_DIR / "raw"
 PROCESSED_DATA_DIR = DATA_DIR / "processed"
 METADATA_DIR = DATA_DIR / "metadata"
 
-ARTIFACT_DIR = PROJECT_ROOT / "ml" / "artifacts"
+ARTIFACT_DIR = Path(
+    os.environ.get("FROSTGRID_ARTIFACT_DIR") or (PROJECT_ROOT / "ml" / "artifacts")
+)
+
+MODEL_ARTIFACT_NAME = "baseline_rf_model.joblib"
+MODEL_METADATA_NAME = "model_metadata.json"
+CALIBRATION_ARTIFACT_NAME = "uncertainty_calibration.json"
+
+MULTIREGION_MODEL_ARTIFACT_NAME = "multiregion_rf_model.joblib"
+MULTIREGION_MODEL_METADATA_NAME = "multiregion_model_metadata.json"
+MULTIREGION_CALIBRATION_ARTIFACT_NAME = "multiregion_uncertainty_calibration.json"
 
 
 # Facility configuration

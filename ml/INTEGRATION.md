@@ -157,7 +157,17 @@ If `backend/` and `contracts/` later support arbitrary new campuses not register
 
 ## AWS Deployment Considerations
 
-- **Stateless Packaging:** `baseline_rf_model.joblib` (`6.419 MB`), `model_metadata.json`, and `uncertainty_calibration.json` fit well within AWS Lambda container images, ECS tasks, or EC2 FastAPI workers.
-- **Artifact Loading:** Cache the loaded joblib model in process memory across requests rather than reloading from disk or S3 on every invocation.
-- **No Hardcoded Credentials:** No AWS SDK calls or secrets are embedded in `ml/`. Any S3 artifact sync or EventBridge/Lambda wiring should be handled by `infrastructure/` and `backend/`.
-- **Deployment Status:** AWS compatibility has **not** been live-tested in an AWS account during this phase.
+- **Runtime Dependencies Only:** `from ml.predict import generate_forecast` requires only `ml/requirements.txt` (`numpy`, `pandas`, `scikit-learn`, `scipy`, `joblib`, `pydantic`, `tzdata`) and does **not** import `ml.train`, `simulation`, `matplotlib`, `pytest`, or `psutil`.
+- **Configurable Artifact Path (`FROSTGRID_ARTIFACT_DIR`):** By default, artifacts load from `<repo_root>/ml/artifacts/`. Set `FROSTGRID_ARTIFACT_DIR` to override this path at runtime (e.g., `/tmp/frostgrid_artifacts`).
+- **Deployment Pattern Comparison:**
+  1. **Bundled Container Image (Recommended for <20 MiB artifacts):** Copy `ml/artifacts/multiregion_rf_model.joblib` (`13.378 MiB`), `multiregion_model_metadata.json`, `multiregion_uncertainty_calibration.json` (and optional `baseline_rf_model.joblib` fallback) into `/var/task/ml/artifacts/` inside the AWS Lambda `python:3.12` (`x86_64`) image. Zero S3 cold-start latency and works with a read-only container filesystem.
+  2. **S3 Download to `/tmp`:** Because AWS Lambda's `/var/task` filesystem is read-only, if artifacts are fetched dynamically from S3 at cold start, write them to `/tmp/frostgrid_artifacts/` (Lambda's writable ephemeral storage) and set `FROSTGRID_ARTIFACT_DIR=/tmp/frostgrid_artifacts`.
+- **Security & Trust:** Never load untrusted Joblib files from unverified external buckets; validate SHA-256 checksums against metadata if downloading from S3. No AWS credentials or SDK calls are embedded in `ml/`.
+- **Linux / AWS Verification Status:** Docker and WSL2 were unavailable on the development Windows host (`docker` not installed; `wsl` returned `Wsl/E_ACCESSDENIED`), so Linux `x86_64` container and live AWS Lambda execution have **not** been tested here. Infrastructure should run the smoke check below in a `public.ecr.aws/lambda/python:3.12` (or `python:3.12-slim`) `x86_64` container:
+
+```bash
+docker run --rm --platform linux/amd64 -v "$PWD:/var/task" -w /var/task python:3.12-slim bash -c "
+  pip install --no-cache-dir -r ml/requirements.txt && \
+  python -c 'from ml.predict import generate_forecast; from simulation.scenarios import generate_scenario; sc=generate_scenario(\"normal_winter_day\"); r=generate_forecast({\"schema_version\":\"1.0\",\"facility_id\":\"hostel-01\",\"forecast_start\":sc.forecast_start,\"recent_observations\":sc.recent_observations,\"future_weather\":sc.future_weather}); print(r.forecast_source, len(r.forecast))'
+"
+```

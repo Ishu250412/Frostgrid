@@ -281,3 +281,34 @@ def test_missing_humidity_defaults_cleanly_at_inference() -> None:
     assert resp.forecast_source == ForecastSource.ML
     assert len(resp.forecast) == HORIZON_HOURS
     assert all(slot.baseline_kw >= 0.0 for slot in resp.forecast)
+
+
+def test_env_artifact_dir_and_zero_training_imports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify FROSTGRID_ARTIFACT_DIR override and zero training/dev imports on ml.predict."""
+    import subprocess
+    import sys
+
+    shutil.copy(
+        ARTIFACT_DIR / "uncertainty_calibration.json",
+        tmp_path / "uncertainty_calibration.json",
+    )
+    monkeypatch.setenv("FROSTGRID_ARTIFACT_DIR", str(tmp_path))
+
+    resp = generate_forecast(_scenario_request("normal_winter_day"))
+    assert resp.forecast_source == ForecastSource.SEASONAL_NAIVE
+
+    # Importing ml.predict must not import training, simulation, dev, or HTTP packages
+    check_code = (
+        "import sys; sys.modules['psutil'] = None; import ml.predict; "
+        "bad = [m for m in ('ml.train', 'simulation', 'matplotlib', 'pytest', 'ruff', 'requests') if m in sys.modules]; "
+        "assert not bad, f'Unexpected imports: {bad}'"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", check_code],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr

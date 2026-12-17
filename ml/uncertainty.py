@@ -7,35 +7,24 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import joblib
 import numpy as np
 
-from ml.baseline import seasonal_naive_batch
 from ml.config import (
     ARTIFACT_DIR,
+    CALIBRATION_ARTIFACT_NAME,
     HORIZON_HOURS,
+    MODEL_ARTIFACT_NAME,
+    MODEL_METADATA_NAME,
     MODEL_VERSION,
+    MULTIREGION_CALIBRATION_ARTIFACT_NAME,
+    MULTIREGION_MODEL_ARTIFACT_NAME,
+    MULTIREGION_MODEL_METADATA_NAME,
     UNCERTAINTY_QUANTILE,
 )
-from ml.features import (
-    FEATURE_COLUMNS,
-    MULTIREGION_FEATURE_COLUMNS,
-    build_weather_calendar_features,
-    recursive_forecast_batch,
-)
-from ml.train import (
-    MODEL_ARTIFACT_PATH,
-    MODEL_METADATA_PATH,
-    MULTIREGION_MODEL_ARTIFACT_PATH,
-    MULTIREGION_MODEL_METADATA_PATH,
-    compute_chronological_splits,
-    load_verified_multiregion_data,
-    load_verified_simulation_data,
-)
 
-CALIBRATION_ARTIFACT_PATH = ARTIFACT_DIR / "uncertainty_calibration.json"
+CALIBRATION_ARTIFACT_PATH = ARTIFACT_DIR / CALIBRATION_ARTIFACT_NAME
 MULTIREGION_CALIBRATION_ARTIFACT_PATH = (
-    ARTIFACT_DIR / "multiregion_uncertainty_calibration.json"
+    ARTIFACT_DIR / MULTIREGION_CALIBRATION_ARTIFACT_NAME
 )
 
 
@@ -133,8 +122,18 @@ def calibrate_and_save(
     stride_hours: int = 6,
 ) -> dict[str, Any]:
     """Calibrate separate 95th-percentile margins for RF and Seasonal Naive."""
-    model_path = artifact_dir / MODEL_ARTIFACT_PATH.name
-    metadata_path = artifact_dir / MODEL_METADATA_PATH.name
+    import joblib
+
+    from ml.baseline import seasonal_naive_batch
+    from ml.features import (
+        FEATURE_COLUMNS,
+        build_weather_calendar_features,
+        recursive_forecast_batch,
+    )
+    from ml.train import compute_chronological_splits, load_verified_simulation_data
+
+    model_path = artifact_dir / MODEL_ARTIFACT_NAME
+    metadata_path = artifact_dir / MODEL_METADATA_NAME
     if not model_path.exists():
         raise FileNotFoundError(
             f"Model artifact missing at {model_path}. Run `python -m ml.train` first."
@@ -254,8 +253,18 @@ def calibrate_multiregion_and_save(
     stride_hours: int = 12,
 ) -> dict[str, Any]:
     """Calibrate global, regional, and fallback 95th-percentile uncertainty margins."""
-    model_path = artifact_dir / MULTIREGION_MODEL_ARTIFACT_PATH.name
-    metadata_path = artifact_dir / MULTIREGION_MODEL_METADATA_PATH.name
+    import joblib
+
+    from ml.baseline import seasonal_naive_batch
+    from ml.features import (
+        MULTIREGION_FEATURE_COLUMNS,
+        build_weather_calendar_features,
+        recursive_forecast_batch,
+    )
+    from ml.train import compute_chronological_splits, load_verified_multiregion_data
+
+    model_path = artifact_dir / MULTIREGION_MODEL_ARTIFACT_NAME
+    metadata_path = artifact_dir / MULTIREGION_MODEL_METADATA_NAME
     if not model_path.exists():
         raise FileNotFoundError(
             f"Multi-region model artifact missing at {model_path}. "
@@ -398,7 +407,7 @@ def main() -> None:
     print(f"Saved calibration:        {CALIBRATION_ARTIFACT_PATH}")
     print("=" * 60)
 
-    if (ARTIFACT_DIR / MULTIREGION_MODEL_ARTIFACT_PATH.name).exists():
+    if (ARTIFACT_DIR / MULTIREGION_MODEL_ARTIFACT_NAME).exists():
         m_payload = calibrate_multiregion_and_save()
         print("\n" + "=" * 60)
         print("FROSTGRID MULTI-REGION UNCERTAINTY CALIBRATION")
