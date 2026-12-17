@@ -303,12 +303,19 @@
           14,
           15
         ],
-        "solve_time_ms": 0.216,
+        "locked_overload_slots": [],
+        "solve_time_ms": 0.628,
         "objective": null,
         "energy_cost_inr": 1092.0,
         "total_delay_slots": 0,
         "priority_weighted_delay_slots": 0,
-        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [14, 15] (up to 63.2 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; uncontrolled schedule is not valid: slot 1: safe baseline 37500 W + flexible 24000 W > capacity 60000 W; slot 13: safe baseline 50600 W + flexible 20000 W > capacity 60000 W; slot 14 is a baseline overload (safe baseline 62100 W > capacity 60000 W) but has 13300 W of flexible load; and 1 more. Metrics describe this uncontrolled run (the 'before' picture); it is not published as a schedule"
+        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [14, 15] (up to 63.2 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; uncontrolled schedule is not valid: slot 1: safe baseline 37500 W + flexible 24000 W > capacity 60000 W; slot 13: safe baseline 50600 W + flexible 20000 W > capacity 60000 W; slot 14 is a baseline overload (safe baseline 62100 W > capacity 60000 W) but has 13300 W of flexible load; and 1 more. Metrics describe this uncontrolled run (the 'before' picture); it is not published as a schedule",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
       }
     },
     "greedy": {
@@ -428,12 +435,19 @@
           14,
           15
         ],
-        "solve_time_ms": 0.262,
+        "locked_overload_slots": [],
+        "solve_time_ms": 0.639,
         "objective": null,
         "energy_cost_inr": 913.0,
         "total_delay_slots": 24,
         "priority_weighted_delay_slots": 49,
-        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [14, 15] (up to 63.2 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; greedy schedule passed validation"
+        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [14, 15] (up to 63.2 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; greedy schedule passed validation",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
       }
     },
     "milp": {
@@ -553,12 +567,19 @@
           14,
           15
         ],
-        "solve_time_ms": 17.855,
+        "locked_overload_slots": [],
+        "solve_time_ms": 55.375,
         "objective": 58200.206314,
         "energy_cost_inr": 893.0,
         "total_delay_slots": 7,
         "priority_weighted_delay_slots": 14,
-        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [14, 15] (up to 63.2 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; MILP solved to optimality; schedule passed validation"
+        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [14, 15] (up to 63.2 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; MILP solved to optimality; schedule passed validation",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
       }
     }
   },

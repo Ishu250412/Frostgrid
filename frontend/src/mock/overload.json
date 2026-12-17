@@ -347,12 +347,19 @@
           22,
           23
         ],
-        "solve_time_ms": 0.226,
+        "locked_overload_slots": [],
+        "solve_time_ms": 0.999,
         "objective": null,
         "energy_cost_inr": 1092.0,
         "total_delay_slots": 0,
         "priority_weighted_delay_slots": 0,
-        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] (up to 70.0 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; uncontrolled schedule is not valid: slot 0 is a baseline overload (safe baseline 70000 W > capacity 60000 W) but has 14000 W of flexible load; slot 1 is a baseline overload (safe baseline 70000 W > capacity 60000 W) but has 24000 W of flexible load; slot 2 is a baseline overload (safe baseline 70000 W > capacity 60000 W) but has 10000 W of flexible load; and 9 more. Metrics describe this uncontrolled run (the 'before' picture); it is not published as a schedule"
+        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] (up to 70.0 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; uncontrolled schedule is not valid: slot 0 is a baseline overload (safe baseline 70000 W > capacity 60000 W) but has 14000 W of flexible load; slot 1 is a baseline overload (safe baseline 70000 W > capacity 60000 W) but has 24000 W of flexible load; slot 2 is a baseline overload (safe baseline 70000 W > capacity 60000 W) but has 10000 W of flexible load; and 9 more. Metrics describe this uncontrolled run (the 'before' picture); it is not published as a schedule",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
       }
     },
     "greedy": {
@@ -420,12 +427,19 @@
           22,
           23
         ],
-        "solve_time_ms": 0.032,
+        "locked_overload_slots": [],
+        "solve_time_ms": 0.052,
         "objective": null,
         "energy_cost_inr": null,
         "total_delay_slots": null,
         "priority_weighted_delay_slots": null,
-        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] (up to 70.0 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; greedy could not place 'geyser-group-a-evening': needs 2 slot(s) of 10.0 kW in window [10, 16] without exceeding capacity 60.0 kW (safe baseline + flexible load); baseline-overloaded slots in window: [10, 11, 12, 13, 14, 15, 16]"
+        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] (up to 70.0 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; greedy could not place 'geyser-group-a-evening': needs 2 slot(s) of 10.0 kW in window [10, 16] without exceeding capacity 60.0 kW (safe baseline + flexible load); baseline-overloaded slots in window: [10, 11, 12, 13, 14, 15, 16]",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
       }
     },
     "milp": {
@@ -493,12 +507,19 @@
           22,
           23
         ],
-        "solve_time_ms": 0.024,
+        "locked_overload_slots": [],
+        "solve_time_ms": 0.053,
         "objective": null,
         "energy_cost_inr": null,
         "total_delay_slots": null,
         "priority_weighted_delay_slots": null,
-        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] (up to 70.0 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; no schedule exists for 'geyser-group-a-morning': it needs 2 slot(s) of 10.0 kW in window [0, 4], but only slots [] have 10.0 kW of safe headroom under capacity 60.0 kW; baseline-overloaded slots in window: [0, 1, 2, 3, 4]"
+        "message": "BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + uncertainty margin, before any flexible load) exceeds the 60.0 kW capacity in slots [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] (up to 70.0 kW). The optimiser cannot fix this: no flexible load is placed in these slots, and they are counted in capacity_violations. Reduce essential load or raise available capacity for these slots; no schedule exists for 'geyser-group-a-morning': it needs 2 slot(s) of 10.0 kW in window [0, 4], but only slots [] have 10.0 kW of safe headroom under capacity 60.0 kW; baseline-overloaded slots in window: [0, 1, 2, 3, 4]",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
       }
     }
   },

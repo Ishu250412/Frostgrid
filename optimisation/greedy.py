@@ -4,7 +4,8 @@ Appliances are placed one at a time: highest priority first, then largest power,
 appliance_id (for determinism). Each goes into the feasible slots inside its window with the
 lowest current safe load (safe baseline + flexible load already placed), contiguous when
 ``interruptible`` is false. A slot is feasible for an appliance when its safe load plus the
-appliance's power stays within capacity; baseline-overloaded slots are never feasible.
+appliance's power stays within capacity; blocked slots (baseline overload, or locked-load overload
+when replanning) are never feasible. Locked load is part of the starting safe load.
 
 Everything is in integer watts, from ``Problem``. Greedy is a heuristic: INFEASIBLE from greedy
 means "greedy could not place it", not a proof that no schedule exists.
@@ -31,7 +32,7 @@ def placement_order(problem: Problem) -> list[int]:
 
 
 def _fits(load_w: Sequence[int], t: int, power_w: int, problem: Problem) -> bool:
-    return t not in problem.overloaded_slots and load_w[t] + power_w <= problem.capacity_w
+    return problem.available_w[t] >= 0 and load_w[t] + power_w <= problem.capacity_w
 
 
 def _choose_interruptible(
@@ -71,12 +72,15 @@ def _failure_reason(app: Appliance, problem: Problem) -> str:
     )
     if overloaded:
         reason += f"; baseline-overloaded slots in window: {overloaded}"
+    locked_over = [t for t in window if t in problem.locked_overload_slots]
+    if locked_over:
+        reason += f"; locked-load-overloaded slots in window: {locked_over}"
     return reason
 
 
 def greedy_schedule(problem: Problem) -> ScheduleOutcome:
     """Place every appliance greedily. FEASIBLE with all slots, or INFEASIBLE with a reason."""
-    load_w = list(problem.safe_baseline_w)
+    load_w = list(problem.fixed_w)  # safe baseline + locked load
     assignment: dict[str, tuple[int, ...]] = {}
 
     for i in placement_order(problem):

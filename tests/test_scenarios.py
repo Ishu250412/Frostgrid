@@ -416,3 +416,76 @@ def test_fixtures_build_a_problem(name: str) -> None:
     apps = json.loads((FIXTURES / f"appliances_{name}.json").read_text(encoding="utf-8"))
     problem = build_problem(forecast, apps)
     assert problem.num_slots == NUM_SLOTS
+
+
+# --------------------------------------------------------------------------- replanning scenario
+
+
+def test_cold_wave_midday_replans_against_the_new_forecast() -> None:
+    from optimisation.scenarios.replanning import build_replan_scenario
+    from optimisation.validator import validate_schedule
+
+    sc = build_replan_scenario("cold_wave_midday")
+    assert sc.source == "simulation"
+    assert sc.previous_schedule["status"] in ("OPTIMAL", "FEASIBLE")
+    assert sc.new_forecast["forecast"][0]["timestamp"] == "2026-12-18T10:00:00+05:30"
+    assert sc.new_forecast["forecast_id"] != sc.previous_schedule["forecast_id"]
+
+    r = sc.run()
+    d = r["diagnostics"]
+    assert r["status"] in ("OPTIMAL", "FEASIBLE")
+    assert r["forecast_id"] == sc.new_forecast["forecast_id"]
+    assert r["schedule_version"] == sc.previous_schedule["schedule_version"] + 1
+    assert d["replanned_from"]["shift_slots"] == 4
+    locked = set(d["locked_appliances"])
+    flexible = [a for a in d["replan_appliances"] if a["appliance_id"] not in locked]
+    locked_rows = [x for x in r["allocations"] if x["appliance_id"] in locked]
+    assert validate_schedule(sc.new_forecast, flexible, r["allocations"],
+                             locked_allocations=locked_rows) == []
+    every = {*d["executed_appliances"], *d["locked_appliances"], *d["rescheduled_appliances"],
+             *d["missed_appliances"]}
+    assert every == {a["appliance_id"] for a in sc.original.appliances}
+
+
+def test_cold_wave_midday_lock_comes_from_the_running_non_interruptible_rule() -> None:
+    from optimisation.scenarios.replanning import build_replan_scenario
+
+    sc = build_replan_scenario("cold_wave_midday")
+    assert sc.locked_appliance_ids == []  # no explicit operator lock
+    r = sc.run()
+    d = r["diagnostics"]
+    assert d["locked_appliances"] == ["laundry-01"]
+    by_id = {a["appliance_id"]: a for a in sc.original.appliances}
+    assert by_id["laundry-01"]["interruptible"] is False
+    # Genuinely mid-run at 10:00 (old slot 4): started before it, still running in it.
+    prev = sorted(x["assigned_slot"] for x in sc.previous_schedule["allocations"]
+                  if x["appliance_id"] == "laundry-01")
+    assert min(prev) < 4 <= max(prev)
+    assert "locked while running (non-interruptible): ['laundry-01']" in d["message"]
+    assert "locked on request: []" in d["message"]
+    # Remaining slots stay exactly where they were, shifted into the new frame.
+    now = sorted(x["assigned_slot"] for x in r["allocations"] if x["appliance_id"] == "laundry-01")
+    assert now == [t - 4 for t in prev if t >= 4]
+    # No interruptible appliance is locked.
+    assert all(by_id[i]["interruptible"] is False for i in d["locked_appliances"])
+
+
+def test_cold_wave_midday_keeping_old_plan_violates_and_replan_fixes_it() -> None:
+    from optimisation.scenarios.replanning import build_replan_scenario
+
+    sc = build_replan_scenario("cold_wave_midday")
+    keep = sc.keep_previous_plan()
+    assert keep["capacity_violations"] > 0
+    assert keep["diagnostics"]["locked_overload_slots"]  # the old plan's load is what overflows
+    assert keep["diagnostics"]["baseline_overload_slots"] == []  # the replan has a way out
+    r = sc.run("milp")
+    assert r["status"] in ("OPTIMAL", "FEASIBLE") and r["strategy"] == "milp"
+    assert r["capacity_violations"] == 0
+    assert r["diagnostics"]["locked_overload_slots"] == []
+
+
+def test_unknown_replan_scenario_is_rejected() -> None:
+    from optimisation.scenarios.replanning import build_replan_scenario
+
+    with pytest.raises(ValueError, match="unknown replan scenario"):
+        build_replan_scenario("nope")

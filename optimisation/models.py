@@ -180,18 +180,42 @@ class Allocation(BaseModel):
     power_kw: PositiveFiniteKw
 
 
+class ReplannedFrom(BaseModel):
+    """The schedule a replan replaces (see ``optimisation.replan``)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    forecast_id: NonEmptyStr
+    schedule_version: Annotated[StrictInt, Field(ge=1)]
+    shift_slots: Annotated[StrictInt, Field(ge=0)]  # whole slots from the old to the new start
+
+
 class Diagnostics(BaseModel):
+    """Schedule diagnostics. The replan-only fields stay ``None`` for a first schedule."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     overloaded_slots: list[SlotIndex] = Field(default_factory=list)
     # Same slots as overloaded_slots: safe baseline alone > capacity (administrator action needed).
     baseline_overload_slots: list[SlotIndex] = Field(default_factory=list)
+    # Replanning: slots where safe baseline + LOCKED load > capacity (locked load kept, no
+    # flexible load placed there). Always empty when nothing is locked.
+    locked_overload_slots: list[SlotIndex] = Field(default_factory=list)
     solve_time_ms: NonNegativeFiniteKw | None = None
     objective: Annotated[float, Field(allow_inf_nan=False)] | None = None
     energy_cost_inr: NonNegativeFiniteKw | None = None  # flexible energy only; null without tariff
     total_delay_slots: Annotated[StrictInt, Field(ge=0)] | None = None
     priority_weighted_delay_slots: Annotated[StrictInt, Field(ge=0)] | None = None
     message: str | None = None
+    # ---- replanning only (None otherwise)
+    replanned_from: ReplannedFrom | None = None
+    executed_appliances: list[NonEmptyStr] | None = None  # finished before the new start: dropped
+    locked_appliances: list[NonEmptyStr] | None = None  # fixed slots (running or pinned)
+    rescheduled_appliances: list[NonEmptyStr] | None = None  # re-optimised in the new frame
+    missed_appliances: list[NonEmptyStr] | None = None  # window passed before they could finish
+    # The appliance list in THIS schedule's slot frame (rescheduled with remaining slots, locked
+    # with their fixed slots as window). Pass it as ``appliances`` to a further replan.
+    replan_appliances: list[Appliance] | None = None
 
 
 class ScheduleResponse(BaseModel):

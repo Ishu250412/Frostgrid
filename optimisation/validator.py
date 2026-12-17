@@ -10,6 +10,13 @@ from ``optimisation.problem`` (safe baseline and power rounded up, capacity roun
 ``validate_schedule`` returns a list of violations; an empty list means the schedule is valid.
 A baseline overload with no flexible load in it is NOT a schedule violation (it is reported
 as ``overloaded_slots``); placing any flexible load in such a slot is.
+
+Replanning: ``locked_allocations`` are FIXED rows (operations already running or pinned). They
+are not checked against an appliance window or slot count (they are not in ``appliances``), but
+the schedule must contain exactly those rows, unchanged (``LOCKED_MOVED`` otherwise), and their
+load counts in every capacity check. A slot where safe baseline + locked load alone exceeds
+capacity is a locked-load overload: like a baseline overload it is not a violation by itself,
+but any flexible load placed there is.
 """
 
 import math
@@ -37,6 +44,9 @@ ViolationCode = Literal[
     "NOT_CONTIGUOUS",
     "OVERLOADED_SLOT",
     "CAPACITY_EXCEEDED",
+    "MALFORMED_LOCKED",
+    "LOCKED_CONFLICT",
+    "LOCKED_MOVED",
 ]
 
 
@@ -119,15 +129,51 @@ def _read_appliances(
     return apps
 
 
+def _read_locked(
+    locked_allocations: Iterable[Any], num_slots: int, apps: Mapping[str, _App],
+    violations: list[Violation],
+) -> dict[tuple[str, int], int]:
+    """(appliance_id, slot) → power in W for each well-formed locked row."""
+    locked: dict[tuple[str, int], int] = {}
+    for i, raw in enumerate(locked_allocations):
+        row = _as_mapping(raw)
+        app_id = row.get("appliance_id") if row is not None else None
+        slot = row.get("assigned_slot") if row is not None else None
+        power = row.get("power_kw") if row is not None else None
+        if (not isinstance(app_id, str) or not app_id or not _is_int(slot)
+                or not _is_positive_number(power) or not 0 <= slot < num_slots):
+            violations.append(Violation(
+                "MALFORMED_LOCKED",
+                f"locked_allocations[{i}] needs appliance_id (str), assigned_slot in "
+                f"0..{num_slots - 1}, power_kw (> 0)",
+            ))
+            continue
+        if app_id in apps:
+            violations.append(Violation(
+                "LOCKED_CONFLICT",
+                f"{app_id!r} is both locked and in the flexible appliance list", app_id, slot,
+            ))
+            continue
+        if (app_id, slot) in locked:
+            violations.append(Violation(
+                "MALFORMED_LOCKED", f"locked {app_id!r} appears twice in slot {slot}", app_id, slot
+            ))
+            continue
+        locked[(app_id, slot)] = kw_to_w_ceil(power)
+    return locked
+
+
 def validate_schedule(
     forecast: Mapping[str, Any] | ForecastResponse,
     appliances: Iterable[Mapping[str, Any] | BaseModel],
     allocations: Iterable[Mapping[str, Any] | BaseModel],
+    locked_allocations: Iterable[Mapping[str, Any] | BaseModel] | None = None,
 ) -> list[Violation]:
     """All rule violations of ``allocations``; ``[]`` means valid.
 
-    Raises ``InputValidationError`` if the forecast itself is invalid (that is bad input,
-    not a schedule violation).
+    ``locked_allocations`` (replanning) are fixed rows that ``allocations`` must contain
+    unchanged; their load counts toward capacity. Raises ``InputValidationError`` if the
+    forecast itself is invalid (that is bad input, not a schedule violation).
     """
     fc = parse_forecast(forecast)
     num_slots = len(fc.forecast)
@@ -138,6 +184,15 @@ def validate_schedule(
     violations: list[Violation] = []
     apps = _read_appliances(appliances, violations)
     essential_ids = {v.appliance_id for v in violations if v.code == "ESSENTIAL_APPLIANCE"}
+    locked = _read_locked(locked_allocations or (), num_slots, apps, violations)
+    locked_ids = {app_id for app_id, _ in locked}
+    locked_w = [0] * num_slots
+    for (_, t), w in locked.items():
+        locked_w[t] += w
+    locked_overloaded = {
+        t for t in range(num_slots) if locked_w[t] and safe_w[t] + locked_w[t] > capacity_w
+    }
+    seen_locked: set[tuple[str, int]] = set()
 
     slots_by_app: dict[str, set[int]] = defaultdict(set)
     row_count: Counter[tuple[str, int]] = Counter()
@@ -151,6 +206,16 @@ def validate_schedule(
                 "MALFORMED_ALLOCATION",
                 f"allocations[{i}] needs appliance_id (str), assigned_slot (int), power_kw (> 0)",
             ))
+            continue
+        if app_id in locked_ids:
+            key = (app_id, slot)
+            if key not in locked or key in seen_locked or kw_to_w_ceil(power) != locked[key]:
+                violations.append(Violation(
+                    "LOCKED_MOVED",
+                    f"locked {app_id!r} has an allocation in slot {slot} ({power} kW) that is not "
+                    "one of its locked rows", app_id, slot,
+                ))
+            seen_locked.add(key)
             continue
         if app_id in essential_ids:
             violations.append(Violation(
@@ -203,6 +268,11 @@ def validate_schedule(
                 "NOT_CONTIGUOUS", f"{app_id!r} is not interruptible but runs in slots {slots}", app_id
             ))
 
+    for app_id, slot in sorted(set(locked) - seen_locked):
+        violations.append(Violation(
+            "LOCKED_MOVED", f"locked {app_id!r} is missing from slot {slot}", app_id, slot
+        ))
+
     # Per-slot load from appliance power (not the row's power_kw), each (appliance, slot) once.
     flexible_w = [0] * num_slots
     for app_id, slots in slots_by_app.items():
@@ -217,10 +287,18 @@ def validate_schedule(
                 f"slot {t} is a baseline overload (safe baseline {safe_w[t]} W > capacity "
                 f"{capacity_w} W) but has {flexible_w[t]} W of flexible load", slot=t,
             ))
-        elif safe_w[t] + flexible_w[t] > capacity_w:
+        elif t in locked_overloaded:
+            violations.append(Violation(
+                "OVERLOADED_SLOT",
+                f"slot {t} is a locked-load overload (safe baseline {safe_w[t]} W + locked "
+                f"{locked_w[t]} W > capacity {capacity_w} W) but has {flexible_w[t]} W of "
+                "flexible load", slot=t,
+            ))
+        elif safe_w[t] + locked_w[t] + flexible_w[t] > capacity_w:
+            locked_part = f" + locked {locked_w[t]} W" if locked_w[t] else ""
             violations.append(Violation(
                 "CAPACITY_EXCEEDED",
-                f"slot {t}: safe baseline {safe_w[t]} W + flexible {flexible_w[t]} W > capacity "
-                f"{capacity_w} W", slot=t,
+                f"slot {t}: safe baseline {safe_w[t]} W{locked_part} + flexible {flexible_w[t]} W "
+                f"> capacity {capacity_w} W", slot=t,
             ))
     return violations

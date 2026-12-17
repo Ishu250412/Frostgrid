@@ -4,6 +4,9 @@
 - ``capacity_violations`` counts slots where SAFE baseline + flexible load > capacity
   (integer watts). A baseline overload exceeds capacity whatever the schedule does, so those
   slots count too; they are also listed separately as ``overloaded_slots``.
+- When replanning, LOCKED load (``Problem.locked``) is fixed and present in both "before" and
+  "after": it is added to the baseline for peaks and capacity violations. Cost and delay cover
+  the re-optimised (flexible) appliances only.
 - ``peak_reduction_percent`` is None (null) if the original peak is 0.
 - Energy cost covers FLEXIBLE energy only (the part the optimiser moves):
   Σ tariff_t · flexible_kw_t · slot_hours, in INR (simulated tariff). None when no tariff is given.
@@ -44,9 +47,9 @@ def flexible_load_kw(problem: Problem, assignment: Assignment) -> tuple[float, .
 
 
 def peak_kw(problem: Problem, assignment: Assignment) -> float:
-    """max_t (point baseline_t + flexible_t), kW."""
+    """max_t (point baseline_t + locked_t + flexible_t), kW."""
     flex = flexible_load_kw(problem, assignment)
-    return round(max(b + f for b, f in zip(problem.baseline_kw, flex)), KW_DECIMALS)
+    return round(max(b + f for b, f in zip(problem.point_fixed_kw, flex)), KW_DECIMALS)
 
 
 def original_peak_kw(problem: Problem) -> float:
@@ -61,9 +64,9 @@ def peak_reduction_percent(original: float | None, optimised: float | None) -> f
 
 
 def capacity_violations(problem: Problem, assignment: Assignment) -> int:
-    """Slots where safe baseline + flexible load exceeds capacity (integer W)."""
+    """Slots where safe baseline + locked + flexible load exceeds capacity (integer W)."""
     flex = flexible_load_w(problem, assignment)
-    return sum(s + f > problem.capacity_w for s, f in zip(problem.safe_baseline_w, flex))
+    return sum(s + f > problem.capacity_w for s, f in zip(problem.fixed_w, flex))
 
 
 def check_tariff(tariff: Sequence[float], num_slots: int) -> None:

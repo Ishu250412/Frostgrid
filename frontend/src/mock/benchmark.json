@@ -22,7 +22,8 @@
           "priority_weighted_delay_slots": 0,
           "capacity_violations": 1,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.318
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.926
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -35,7 +36,8 @@
           "priority_weighted_delay_slots": 49,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.302
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.976
         },
         "milp": {
           "status": "OPTIMAL",
@@ -48,7 +50,8 @@
           "priority_weighted_delay_slots": 27,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 62.75
+          "locked_overload_slots": [],
+          "solve_time_ms": 145.433
         }
       }
     },
@@ -67,7 +70,8 @@
           "priority_weighted_delay_slots": 0,
           "capacity_violations": 4,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.228
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.563
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -80,7 +84,8 @@
           "priority_weighted_delay_slots": 49,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.269
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.595
         },
         "milp": {
           "status": "OPTIMAL",
@@ -93,7 +98,8 @@
           "priority_weighted_delay_slots": 37,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 42.241
+          "locked_overload_slots": [],
+          "solve_time_ms": 113.006
         }
       }
     },
@@ -112,7 +118,8 @@
           "priority_weighted_delay_slots": 0,
           "capacity_violations": 3,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.248
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.861
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -125,7 +132,8 @@
           "priority_weighted_delay_slots": 52,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.3
+          "locked_overload_slots": [],
+          "solve_time_ms": 1.23
         },
         "milp": {
           "status": "OPTIMAL",
@@ -138,7 +146,8 @@
           "priority_weighted_delay_slots": 31,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 59.783
+          "locked_overload_slots": [],
+          "solve_time_ms": 158.855
         }
       }
     },
@@ -157,7 +166,8 @@
           "priority_weighted_delay_slots": 0,
           "capacity_violations": 4,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.214
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.797
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -170,7 +180,8 @@
           "priority_weighted_delay_slots": 49,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.264
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.964
         },
         "milp": {
           "status": "OPTIMAL",
@@ -183,7 +194,8 @@
           "priority_weighted_delay_slots": 27,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 15.837
+          "locked_overload_slots": [],
+          "solve_time_ms": 46.789
         }
       }
     },
@@ -205,7 +217,8 @@
             14,
             15
           ],
-          "solve_time_ms": 0.216
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.628
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -221,7 +234,8 @@
             14,
             15
           ],
-          "solve_time_ms": 0.262
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.639
         },
         "milp": {
           "status": "OPTIMAL",
@@ -237,7 +251,8 @@
             14,
             15
           ],
-          "solve_time_ms": 17.855
+          "locked_overload_slots": [],
+          "solve_time_ms": 55.375
         }
       }
     },
@@ -256,7 +271,8 @@
           "priority_weighted_delay_slots": 0,
           "capacity_violations": 1,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.244
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.874
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -269,7 +285,8 @@
           "priority_weighted_delay_slots": 57,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.306
+          "locked_overload_slots": [],
+          "solve_time_ms": 1.602
         },
         "milp": {
           "status": "OPTIMAL",
@@ -282,7 +299,8 @@
           "priority_weighted_delay_slots": 9,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 63.015
+          "locked_overload_slots": [],
+          "solve_time_ms": 154.056
         }
       }
     },
@@ -326,7 +344,8 @@
             22,
             23
           ],
-          "solve_time_ms": 0.226
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.999
         },
         "greedy": {
           "status": "INFEASIBLE",
@@ -364,7 +383,8 @@
             22,
             23
           ],
-          "solve_time_ms": 0.032
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.052
         },
         "milp": {
           "status": "INFEASIBLE",
@@ -402,7 +422,89 @@
             22,
             23
           ],
-          "solve_time_ms": 0.024
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.053
+        }
+      }
+    }
+  ],
+  "replanning": [
+    {
+      "scenario": "cold_wave_midday",
+      "description": "The normal day's MILP schedule (06:00 forecast; laundry requested as a morning wash, 08:00-11:00) is published. At 10:00 a severe cold-wave forecast (-8 to 0 °C, 12 % margin) arrives starting 10:00. 'laundry-01' started before 10:00 and cannot be interrupted, so the replan keeps its remaining slots (locked by rule, not by request). Keeping the previous plan would exceed capacity under the new forecast; everything not yet executed is replanned.",
+      "results": {
+        "previous": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 41.9,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 27.76,
+          "energy_cost_inr": 921.5,
+          "total_delay_slots": 9,
+          "priority_weighted_delay_slots": 24,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 110.699
+        },
+        "keep_previous": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 58.9,
+          "original_peak_kw": 58.9,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 0.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 2,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [
+            10,
+            12
+          ],
+          "solve_time_ms": 5.964
+        },
+        "uncontrolled": {
+          "status": "INFEASIBLE",
+          "strategy": "uncontrolled",
+          "peak_kw": 69.2,
+          "original_peak_kw": 69.2,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 702.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 5,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.675
+        },
+        "greedy": {
+          "status": "FEASIBLE",
+          "strategy": "greedy",
+          "peak_kw": 51.1,
+          "original_peak_kw": 69.2,
+          "peak_reduction_percent": 26.16,
+          "energy_cost_inr": 579.0,
+          "total_delay_slots": 18,
+          "priority_weighted_delay_slots": 35,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.601
+        },
+        "milp": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 51.1,
+          "original_peak_kw": 69.2,
+          "peak_reduction_percent": 26.16,
+          "energy_cost_inr": 579.0,
+          "total_delay_slots": 11,
+          "priority_weighted_delay_slots": 23,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 34.847
         }
       }
     }

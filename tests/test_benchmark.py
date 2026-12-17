@@ -56,3 +56,16 @@ def test_main_writes_docs_and_mocks(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert mock["uncontrolled_reference_allocations"]
     summary = json.loads((tmp_path / "mock" / "benchmark.json").read_text(encoding="utf-8"))
     assert summary["source"] == "simulation"
+    assert [r["scenario"] for r in summary["replanning"]] == ["cold_wave_midday"]
+    assert set(summary["replanning"][0]["results"]) == set(bench.REPLAN_ROWS)
+
+    midday = json.loads((tmp_path / "mock" / "cold_wave_midday.json").read_text(encoding="utf-8"))
+    assert midday["source"] == "simulation"
+    original, replanned = midday["original"]["schedule"], midday["replan"]["schedule"]
+    ScheduleResponse.model_validate(original)
+    ScheduleResponse.model_validate(replanned)
+    assert replanned["schedule_version"] == original["schedule_version"] + 1
+    assert replanned["forecast_id"] == midday["replan"]["forecast"]["forecast_id"]
+    assert replanned["diagnostics"]["replanned_from"]["forecast_id"] == original["forecast_id"]
+    assert set(midday["replan"]["alternatives"]) == {"keep_previous", "uncontrolled", "greedy"}
+    assert "## Replanning" in (tmp_path / "docs" / "benchmark.md").read_text(encoding="utf-8")

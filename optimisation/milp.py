@@ -11,8 +11,9 @@ Variables (all binary except the peak ``M``):
   ``required_slots`` slots is usable. Running in t = Σ of y whose block covers t.
 - ``M`` (continuous, W): peak of point baseline + flexible load.
 
-A slot is *usable* for appliance i when it is not a baseline overload and the safe headroom
-there is at least the appliance's own power. Other slots get no variable at all, so nothing can
+A slot is *usable* for appliance i when it is not blocked (baseline overload, or locked-load
+overload when replanning) and the safe headroom there is at least the appliance's own power.
+Locked load (replanning) is fixed input: it is part of ``Problem.available_w`` and of the peak rows. Other slots get no variable at all, so nothing can
 be placed in an overloaded slot. Removing slots where the appliance alone cannot fit does not
 remove any feasible schedule; it only shrinks the model and gives a clear INFEASIBLE reason.
 
@@ -20,8 +21,8 @@ Constraints:
 
 - duration: Σ_t x[i,t] = required_slots;  Σ_s y[i,s] = 1
 - first slot (interruptible): Σ_s z[i,s] = 1;  z[i,s] ≤ x[i,s];  x[i,t] + Σ_{s>t} z[i,s] ≤ 1
-- capacity (SAFE baseline), every non-overloaded slot: Σ power_w · running ≤ capacity_w − safe_w[t]
-- peak (POINT baseline), every slot: Σ power_w · running − M ≤ −point_w[t]
+- capacity (SAFE baseline + locked), every non-blocked slot: Σ power_w · running ≤ available_w[t]
+- peak (POINT baseline + locked), every slot: Σ power_w · running − M ≤ −(point_w[t] + locked_w[t])
 
 Objective: minimise α·M + β·Σ tariff_t·flexible_energy_t + γ·Σ priority_weight_i·|start_i − requested_i|.
 α = 1 per W. β and γ are normalised so that the two secondary terms together are worth less than
@@ -77,11 +78,11 @@ class MilpResult:
 
 
 def usable_slots(app: Appliance, power_w: int, problem: Problem) -> tuple[int, ...]:
-    """Window slots that are not overloaded and have safe headroom ≥ the appliance's power."""
-    overloaded = set(problem.overloaded_slots)
+    """Window slots that are not blocked and have safe headroom ≥ the appliance's power."""
+    blocked = set(problem.blocked_slots)
     return tuple(
         t for t in range(app.earliest_slot, app.latest_slot + 1)
-        if t not in overloaded and problem.available_w[t] >= power_w
+        if t not in blocked and problem.available_w[t] >= power_w
     )
 
 
@@ -107,6 +108,9 @@ def _unplaceable_reason(app: Appliance, power_w: int, usable: Sequence[int], pro
     )
     if overloaded:
         reason += f"; baseline-overloaded slots in window: {overloaded}"
+    locked_over = [t for t in window if t in problem.locked_overload_slots]
+    if locked_over:
+        reason += f"; locked-load-overloaded slots in window: {locked_over}"
     return reason
 
 
@@ -132,7 +136,11 @@ def build_columns(problem: Problem) -> tuple[list[Column], str | None]:
 
 
 def point_baseline_w(problem: Problem) -> tuple[int, ...]:
-    return tuple(kw_to_w_ceil(b) for b in problem.baseline_kw)
+    """Point baseline (rounded up) + locked load per slot, W: what flexible load adds to for the peak."""
+    point = tuple(kw_to_w_ceil(b) for b in problem.baseline_kw)
+    if not problem.locked_w:
+        return point
+    return tuple(p + lk for p, lk in zip(point, problem.locked_w))
 
 
 def objective_vector(
@@ -186,11 +194,11 @@ def constraint_matrix(
         for t in col.covers:
             load[t, j] += problem.power_w[col.app]
 
-    overloaded = set(problem.overloaded_slots)
+    blocked = set(problem.blocked_slots)  # no variable covers these slots
     point_w = point_baseline_w(problem)
     for t in range(T):
-        if t not in overloaded:
-            add(load[t].copy(), -np.inf, problem.available_w[t])  # SAFE baseline capacity
+        if t not in blocked:
+            add(load[t].copy(), -np.inf, problem.available_w[t])  # SAFE baseline + locked capacity
         peak = load[t].copy()
         peak[m_idx] = -1.0
         add(peak, -np.inf, -point_w[t])  # POINT baseline peak

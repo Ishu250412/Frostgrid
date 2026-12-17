@@ -21,6 +21,10 @@ MILP/greedy runs have no schedule, so their metrics stay null.
 
 A schedule is only ever returned as OPTIMAL/FEASIBLE after ``validate_schedule`` returns no
 violations. Invalid input raises ``InputValidationError`` (structured, not retryable).
+
+``schedule_problem`` is the same pipeline for an already-built ``Problem``; replanning
+(``optimisation.replan``) uses it with locked load. Locked rows are fixed: they are validated as
+locked, included in the allocations of a published schedule, and never moved.
 """
 
 import math
@@ -80,11 +84,23 @@ def _check_inputs(strategy: str, time_limit_s: float, tariff: Sequence[float] | 
             raise InputValidationError(f"tariff: {exc}") from exc
 
 
+def _locked_rows(problem: Problem) -> list[dict[str, Any]]:
+    return [row.model_dump(mode="json") for row in problem.locked]
+
+
+def published_allocations(problem: Problem, assignment: Assignment) -> list[dict[str, Any]]:
+    """Flexible allocations plus locked rows, ordered by slot then appliance_id."""
+    rows = to_allocations(problem.appliances, assignment) + _locked_rows(problem)
+    return sorted(rows, key=lambda r: (r["assigned_slot"], r["appliance_id"]))
+
+
 def _violations(
     forecast: Mapping[str, Any] | ForecastResponse, problem: Problem, assignment: Assignment
 ) -> list[Violation]:
-    allocations = to_allocations(problem.appliances, assignment)
-    return validate_schedule(forecast, problem.appliances, allocations)
+    return validate_schedule(
+        forecast, problem.appliances, published_allocations(problem, assignment),
+        locked_allocations=_locked_rows(problem),
+    )
 
 
 def _describe(violations: Sequence[Violation]) -> str:
@@ -103,6 +119,18 @@ def baseline_overload_message(problem: Problem) -> str:
         f"capacity in slots {slots} (up to {worst_kw} kW). The optimiser cannot fix this: no "
         f"flexible load is placed in these slots, and they are counted in capacity_violations. "
         f"Reduce essential load or raise available capacity for these slots"
+    )
+
+
+def locked_overload_message(problem: Problem) -> str:
+    """Operator-facing explanation of a locked-load overload (safe baseline + locked > capacity)."""
+    slots = list(problem.locked_overload_slots)
+    locked_ids = sorted({r.appliance_id for r in problem.locked if r.assigned_slot in slots})
+    return (
+        f"LOCKED LOAD OVERLOAD - ADMINISTRATOR ACTION NEEDED: in slots {slots} the safe baseline "
+        f"plus locked (running or pinned) load {locked_ids} exceeds the {problem.capacity_kw} kW "
+        f"capacity. Locked load is kept as is; no flexible load is placed in these slots and they "
+        f"are counted in capacity_violations"
     )
 
 
@@ -190,6 +218,27 @@ def optimise(
     ``ScheduleResponse``. Raises ``InputValidationError`` for invalid input.
     """
     problem = build_problem(forecast, list(appliances))
+    return schedule_problem(
+        forecast, problem, tariff, strategy, time_limit_s, schedule_version=schedule_version
+    )
+
+
+def schedule_problem(
+    forecast: Mapping[str, Any] | ForecastResponse,
+    problem: Problem,
+    tariff: Sequence[float] | None = None,
+    strategy: str = "milp",
+    time_limit_s: float = 5.0,
+    *,
+    schedule_version: int = 1,
+    notes: Sequence[str] = (),
+    extra_diagnostics: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run ``strategy`` on a built ``problem`` (which may hold locked load), validate, publish.
+
+    ``notes`` are prepended to the diagnostics message; ``extra_diagnostics`` are merged into
+    diagnostics (replanning fields).
+    """
     _check_inputs(strategy, time_limit_s, tariff, problem.num_slots)
 
     start = time.perf_counter()
@@ -204,9 +253,11 @@ def optimise(
     if final.assignment is not None and final.status not in ("OPTIMAL", "FEASIBLE"):
         raise AssertionError("internal error: a failed schedule must not carry an assignment")
 
-    notes = list(final.notes)
+    all_notes = list(notes) + list(final.notes)
+    if problem.locked_overload_slots:
+        all_notes.insert(0, locked_overload_message(problem))
     if problem.overloaded_slots:
-        notes.insert(0, baseline_overload_message(problem))
+        all_notes.insert(0, baseline_overload_message(problem))
 
     measured = final.assignment if final.assignment is not None else final.reference_assignment
     metrics = schedule_metrics(problem, measured, tariff)
@@ -221,16 +272,18 @@ def optimise(
         peak_reduction_percent=metrics["peak_reduction_percent"],
         capacity_violations=metrics["capacity_violations"],
         allocations=[] if final.assignment is None
-        else to_allocations(problem.appliances, final.assignment),
+        else published_allocations(problem, final.assignment),
         diagnostics={
             "overloaded_slots": list(problem.overloaded_slots),
             "baseline_overload_slots": list(problem.overloaded_slots),
+            "locked_overload_slots": list(problem.locked_overload_slots),
             "solve_time_ms": solve_time_ms,
             "objective": final.objective,
             "energy_cost_inr": metrics["energy_cost_inr"],
             "total_delay_slots": metrics["total_delay_slots"],
             "priority_weighted_delay_slots": metrics["priority_weighted_delay_slots"],
-            "message": "; ".join(notes),
+            "message": "; ".join(all_notes),
+            **(extra_diagnostics or {}),
         },
     )
     return response.model_dump(mode="json")

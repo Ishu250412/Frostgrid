@@ -7,6 +7,11 @@ Decimal arithmetic on the float's shortest repr avoids float noise
 
 Baseline overload (safe baseline > capacity) is valid data: it is reported in
 ``Problem.overloaded_slots``, never clipped and never raised as an error.
+
+LOCKED load (replanning: operations already running or pinned by the operator, see
+``optimisation.replan``) is fixed input: it is added to the load of its slots and can never move.
+If safe baseline + locked load exceeds capacity in a slot, the locked load is kept, the slot is
+reported in ``Problem.locked_overload_slots``, and no flexible load may be placed there.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -17,7 +22,7 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
-from optimisation.models import Appliance, ForecastResponse
+from optimisation.models import Allocation, Appliance, ForecastResponse
 
 W_PER_KW = 1000
 
@@ -74,9 +79,13 @@ def safe_baseline_w(baseline_kw: float, uncertainty_kw: float) -> int:
     return int((total * W_PER_KW).to_integral_value(rounding=ROUND_CEILING))
 
 
-def available_capacity_w(capacity_w: int, safe_baselines_w: Sequence[int]) -> tuple[int, ...]:
-    """Headroom for flexible load per slot. Negative means baseline overload (not clipped)."""
-    return tuple(capacity_w - s for s in safe_baselines_w)
+def available_capacity_w(
+    capacity_w: int, safe_baselines_w: Sequence[int], locked_w: Sequence[int] | None = None
+) -> tuple[int, ...]:
+    """Headroom for flexible load per slot, after safe baseline and locked load.
+    Negative means overload (never clipped)."""
+    locked = locked_w if locked_w is not None else [0] * len(safe_baselines_w)
+    return tuple(capacity_w - s - lk for s, lk in zip(safe_baselines_w, locked, strict=True))
 
 
 def overloaded_slots(available_w: Sequence[int]) -> tuple[int, ...]:
@@ -145,6 +154,38 @@ def parse_appliances(
     return tuple(parsed)
 
 
+def parse_locked_allocations(
+    rows: Iterable[Mapping[str, Any] | Allocation] | None, num_slots: int
+) -> tuple[Allocation, ...]:
+    """Locked (fixed) allocation rows, validated and ordered by slot then appliance_id."""
+    if rows is None:
+        return ()
+    if isinstance(rows, (str, bytes, Mapping)) or not isinstance(rows, Iterable):
+        raise InputValidationError("locked_allocations must be a list of allocation objects")
+    parsed: list[Allocation] = []
+    errors: list[str] = []
+    seen: set[tuple[str, int]] = set()
+    for i, raw in enumerate(rows):
+        try:
+            row = raw if isinstance(raw, Allocation) else Allocation.model_validate(raw)
+        except ValidationError as exc:
+            errors.append(_format_validation_error(f"locked_allocations[{i}]", exc))
+            continue
+        if row.assigned_slot >= num_slots:
+            errors.append(f"locked_allocations[{i}].assigned_slot: {row.assigned_slot} is outside "
+                          f"the horizon (slots 0..{num_slots - 1})")
+            continue
+        key = (row.appliance_id, row.assigned_slot)
+        if key in seen:
+            errors.append(f"locked_allocations: {row.appliance_id!r} appears twice in slot "
+                          f"{row.assigned_slot}")
+        seen.add(key)
+        parsed.append(row)
+    if errors:
+        raise InputValidationError("; ".join(errors))
+    return tuple(sorted(parsed, key=lambda r: (r.assigned_slot, r.appliance_id)))
+
+
 # --------------------------------------------------------------------------- problem
 
 
@@ -165,6 +206,11 @@ class Problem:
     overloaded_slots: tuple[int, ...]
     appliances: tuple[Appliance, ...]
     power_w: tuple[int, ...]  # ceil(power_kw), aligned with appliances
+    # Replanning: fixed load that cannot move (empty / zeros for a normal schedule).
+    locked: tuple[Allocation, ...] = ()
+    locked_w: tuple[int, ...] = ()  # per slot, Σ ceil(power_kw) of locked rows
+    locked_kw: tuple[float, ...] = ()  # per slot, Σ power_kw of locked rows (for peak metrics)
+    locked_overload_slots: tuple[int, ...] = ()  # locked load present, safe + locked > capacity
 
     @property
     def num_slots(self) -> int:
@@ -178,23 +224,60 @@ class Problem:
     def safe_baseline_kw(self) -> tuple[float, ...]:
         return tuple(w_to_kw(s) for s in self.safe_baseline_w)
 
+    @property
+    def fixed_w(self) -> tuple[int, ...]:
+        """Safe baseline + locked load per slot, W: the load flexible appliances add to."""
+        if not self.locked_w:
+            return self.safe_baseline_w
+        return tuple(s + lk for s, lk in zip(self.safe_baseline_w, self.locked_w))
+
+    @property
+    def point_fixed_kw(self) -> tuple[float, ...]:
+        """Point baseline + locked load per slot, kW (for peak metrics)."""
+        if not self.locked_kw:
+            return self.baseline_kw
+        return tuple(b + lk for b, lk in zip(self.baseline_kw, self.locked_kw))
+
+    @property
+    def blocked_slots(self) -> tuple[int, ...]:
+        """Slots where no flexible load may go: baseline overload or locked-load overload."""
+        return tuple(t for t, a in enumerate(self.available_w) if a < 0)
+
 
 def build_problem(
     forecast: Mapping[str, Any] | ForecastResponse,
     appliances: Iterable[Mapping[str, Any] | Appliance],
+    locked_allocations: Iterable[Mapping[str, Any] | Allocation] | None = None,
 ) -> Problem:
     """Validate inputs and build the per-slot capacity picture.
 
-    Raises InputValidationError for malformed input. A baseline overload is NOT an error.
+    ``locked_allocations`` (replanning) are fixed load rows; their appliance ids must not also be
+    in ``appliances``. Raises InputValidationError for malformed input. A baseline overload or a
+    locked-load overload is NOT an error.
     """
     fc = parse_forecast(forecast)
     slots = fc.forecast
-    apps = parse_appliances(appliances, num_slots=len(slots))
+    num_slots = len(slots)
+    apps = parse_appliances(appliances, num_slots=num_slots)
+    locked = parse_locked_allocations(locked_allocations, num_slots)
+    both = sorted({r.appliance_id for r in locked} & {a.appliance_id for a in apps})
+    if both:
+        raise InputValidationError(
+            f"appliances {both} are both locked and flexible; a locked appliance cannot move"
+        )
 
     capacity_kw = slots[0].capacity_kw  # constant across horizon (validated)
     capacity_w = kw_to_w_floor(capacity_kw)
     safe_w = tuple(safe_baseline_w(s.baseline_kw, s.uncertainty_kw) for s in slots)
-    avail_w = available_capacity_w(capacity_w, safe_w)
+    locked_w = [0] * num_slots
+    locked_kw = [0.0] * num_slots
+    for row in locked:
+        locked_w[row.assigned_slot] += kw_to_w_ceil(row.power_kw)
+        locked_kw[row.assigned_slot] += row.power_kw
+    avail_w = available_capacity_w(capacity_w, safe_w, locked_w)
+    locked_overload = tuple(
+        t for t in range(num_slots) if locked_w[t] > 0 and safe_w[t] + locked_w[t] > capacity_w
+    )
 
     return Problem(
         facility_id=fc.facility_id,
@@ -207,7 +290,11 @@ def build_problem(
         capacity_w=capacity_w,
         safe_baseline_w=safe_w,
         available_w=avail_w,
-        overloaded_slots=overloaded_slots(avail_w),
+        overloaded_slots=overloaded_slots(available_capacity_w(capacity_w, safe_w)),  # baseline only
         appliances=apps,
         power_w=tuple(kw_to_w_ceil(a.power_kw) for a in apps),
+        locked=locked,
+        locked_w=tuple(locked_w) if locked else (),
+        locked_kw=tuple(locked_kw) if locked else (),
+        locked_overload_slots=locked_overload,
     )

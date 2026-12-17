@@ -297,12 +297,19 @@
       "diagnostics": {
         "overloaded_slots": [],
         "baseline_overload_slots": [],
-        "solve_time_ms": 0.214,
+        "locked_overload_slots": [],
+        "solve_time_ms": 0.797,
         "objective": null,
         "energy_cost_inr": 1092.0,
         "total_delay_slots": 0,
         "priority_weighted_delay_slots": 0,
-        "message": "uncontrolled schedule is not valid: slot 0: safe baseline 36500 W + flexible 14000 W > capacity 45000 W; slot 1: safe baseline 37500 W + flexible 24000 W > capacity 45000 W; slot 13: safe baseline 37900 W + flexible 20000 W > capacity 45000 W; and 1 more. Metrics describe this uncontrolled run (the 'before' picture); it is not published as a schedule"
+        "message": "uncontrolled schedule is not valid: slot 0: safe baseline 36500 W + flexible 14000 W > capacity 45000 W; slot 1: safe baseline 37500 W + flexible 24000 W > capacity 45000 W; slot 13: safe baseline 37900 W + flexible 20000 W > capacity 45000 W; and 1 more. Metrics describe this uncontrolled run (the 'before' picture); it is not published as a schedule",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
       }
     },
     "greedy": {
@@ -416,12 +423,19 @@
       "diagnostics": {
         "overloaded_slots": [],
         "baseline_overload_slots": [],
-        "solve_time_ms": 0.264,
+        "locked_overload_slots": [],
+        "solve_time_ms": 0.964,
         "objective": null,
         "energy_cost_inr": 913.0,
         "total_delay_slots": 24,
         "priority_weighted_delay_slots": 49,
-        "message": "greedy schedule passed validation"
+        "message": "greedy schedule passed validation",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
       }
     },
     "milp": {
@@ -535,12 +549,19 @@
       "diagnostics": {
         "overloaded_slots": [],
         "baseline_overload_slots": [],
-        "solve_time_ms": 15.837,
+        "locked_overload_slots": [],
+        "solve_time_ms": 46.789,
         "objective": 39000.240855,
         "energy_cost_inr": 929.5,
         "total_delay_slots": 9,
         "priority_weighted_delay_slots": 27,
-        "message": "MILP solved to optimality; schedule passed validation"
+        "message": "MILP solved to optimality; schedule passed validation",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
       }
     }
   },

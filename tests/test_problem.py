@@ -349,6 +349,9 @@ def test_schedule_response_contract_example() -> None:
         "overloaded_slots": [], "baseline_overload_slots": [], "solve_time_ms": None,
         "objective": None, "energy_cost_inr": None, "total_delay_slots": None,
         "priority_weighted_delay_slots": None, "message": None,
+        "locked_overload_slots": [], "replanned_from": None, "executed_appliances": None,
+        "locked_appliances": None, "rescheduled_appliances": None, "missed_appliances": None,
+        "replan_appliances": None,
     }
 
 

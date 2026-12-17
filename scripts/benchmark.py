@@ -9,6 +9,7 @@ Writes:
 - ``docs/benchmark.md``: comparison table and notes (all numbers computed here, none typed in)
 - ``frontend/src/mock/benchmark.json``: the same results for the dashboard
 - ``frontend/src/mock/<scenario>.json``: forecast, appliances, tariff and the three schedules
+- ``frontend/src/mock/cold_wave_midday.json``: replanning scenario, original and replanned schedules
 
 All data is simulated (``"source": "simulation"``). Solve times are wall-clock times of this run
 on this machine, so they change between runs; every other number is deterministic.
@@ -25,6 +26,11 @@ from optimisation.problem import build_problem
 from optimisation.scheduler import optimise
 from optimisation.uncontrolled import uncontrolled_assignment
 from optimisation.scenarios.hostel import SOURCE, appliances_for_forecast, flexible_appliance_specs
+from optimisation.scenarios.replanning import (
+    REPLAN_SCENARIO_NAMES,
+    ReplanScenario,
+    build_replan_scenario,
+)
 from optimisation.scenarios.scenarios import SCENARIO_NAMES, build_scenario, overload_forecast
 from optimisation.scenarios.tariff import CURRENCY, tariff_for_slots
 
@@ -76,6 +82,7 @@ def summary(result: dict[str, Any]) -> dict[str, Any]:
         "priority_weighted_delay_slots": diag["priority_weighted_delay_slots"],
         "capacity_violations": result["capacity_violations"],
         "baseline_overload_slots": diag["baseline_overload_slots"],
+        "locked_overload_slots": diag["locked_overload_slots"],
         "solve_time_ms": diag["solve_time_ms"],
     }
 
@@ -89,6 +96,63 @@ def reference_allocations(case: Case) -> list[dict[str, Any]]:
     Not a published schedule: when it breaks capacity, its schedule response has no allocations."""
     problem = build_problem(case.forecast, case.appliances)
     return to_allocations(problem.appliances, uncontrolled_assignment(problem))
+
+
+# --------------------------------------------------------------------------- replanning
+
+# Row key → label, in table order. "previous" is the published schedule on the OLD forecast;
+# the others are on the new forecast, over the remaining horizon.
+REPLAN_ROWS: dict[str, str] = {
+    "previous": "previous schedule (old forecast)",
+    "keep_previous": "keep previous plan (new forecast)",
+    "uncontrolled": "replan uncontrolled",
+    "greedy": "replan greedy",
+    "milp": "replan milp",
+}
+
+
+def run_replan_case(sc: ReplanScenario) -> dict[str, dict[str, Any]]:
+    return {
+        "previous": sc.previous_schedule,
+        "keep_previous": sc.keep_previous_plan(),
+        **{s: sc.run(s) for s in STRATEGIES},
+    }
+
+
+def replan_table(replans: list[tuple[ReplanScenario, dict[str, dict[str, Any]]]]) -> str:
+    head = ("Scenario | Run | Status | Forecast | Version | Peak kW | Reduction % | Cost INR | "
+            "Delay slots (weighted) | Capacity violations | Locked overload slots")
+    lines = [f"| {head} |", "|" + "---|" * len(head.split(" | "))]
+    for sc, results in replans:
+        for i, (key, label) in enumerate(REPLAN_ROWS.items()):
+            r = results[key]
+            s = summary(r)
+            delay = "null" if s["total_delay_slots"] is None \
+                else f"{s['total_delay_slots']} ({s['priority_weighted_delay_slots']})"
+            reduction = "— (before)" if key == "uncontrolled" else _fmt(s["peak_reduction_percent"])
+            cost = _fmt(s["energy_cost_inr"])
+            if key == "keep_previous":  # nothing re-optimised: no reduction, cost or delay to show
+                reduction = cost = delay = "—"
+            cells = (
+                f"**{sc.name}**" if i == 0 else "", label, s["status"], f"`{r['forecast_id']}`",
+                str(r["schedule_version"]), _fmt(s["peak_kw"]), reduction, cost, delay,
+                _fmt(s["capacity_violations"]),
+                _overload(s["locked_overload_slots"], len(sc.new_forecast["forecast"])),
+            )
+            lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def replan_notes(replans: list[tuple[ReplanScenario, dict[str, dict[str, Any]]]]) -> list[str]:
+    out = []
+    for sc, results in replans:
+        d = results["milp"]["diagnostics"]
+        out.append(
+            f"- **{sc.name}** (replan milp, shift {d['replanned_from']['shift_slots']} slots): "
+            f"executed {d['executed_appliances']}, locked {d['locked_appliances']}, "
+            f"rescheduled {d['rescheduled_appliances']}, missed {d['missed_appliances']}."
+        )
+    return out
 
 
 # --------------------------------------------------------------------------- markdown
@@ -156,7 +220,10 @@ def clipping_note(rows: list[tuple[Case, dict[str, dict[str, Any]]]]) -> str:
     return "; ".join(parts) if parts else "none"
 
 
-def markdown(rows: list[tuple[Case, dict[str, dict[str, Any]]]]) -> str:
+def markdown(
+    rows: list[tuple[Case, dict[str, dict[str, Any]]]],
+    replans: list[tuple[ReplanScenario, dict[str, dict[str, Any]]]] = (),
+) -> str:
     cmp = milp_vs_greedy(rows)
     if cmp is None:
         tradeoff = "MILP and greedy did not both produce a schedule in any scenario."
@@ -207,13 +274,38 @@ def markdown(rows: list[tuple[Case, dict[str, dict[str, Any]]]]) -> str:
         "",
         *[f"- **{case.name}**: {case.description}" for case, _ in rows],
         "",
+        *(replan_markdown(replans) if replans else []),
     ])
+
+
+def replan_markdown(replans: list[tuple[ReplanScenario, dict[str, dict[str, Any]]]]) -> list[str]:
+    return [
+        "## Replanning",
+        "",
+        "A published schedule is replanned when a new forecast arrives mid-horizon "
+        "(`optimisation.replan.replan`). Rows after the first are on the NEW forecast and cover "
+        "only its horizon; locked load is counted in their peaks and capacity violations, while "
+        "cost and delay cover the re-optimised appliances only. *Keep previous plan* locks every "
+        "remaining slot of the previous schedule (no re-optimisation), so it has no reduction, cost "
+        "or delay of its own (—); compare its peak and capacity violations. Reduction % is against "
+        "*replan uncontrolled* (locked load plus every remaining appliance at its requested slot).",
+        "",
+        replan_table(replans),
+        "",
+        *replan_notes(replans),
+        "",
+        *[f"- **{sc.name}**: {sc.description}" for sc, _ in replans],
+        "",
+    ]
 
 
 # --------------------------------------------------------------------------- JSON
 
 
-def benchmark_json(rows: list[tuple[Case, dict[str, dict[str, Any]]]]) -> dict[str, Any]:
+def benchmark_json(
+    rows: list[tuple[Case, dict[str, dict[str, Any]]]],
+    replans: list[tuple[ReplanScenario, dict[str, dict[str, Any]]]] = (),
+) -> dict[str, Any]:
     return {
         "source": SOURCE,
         "currency": CURRENCY,
@@ -223,6 +315,34 @@ def benchmark_json(rows: list[tuple[Case, dict[str, dict[str, Any]]]]) -> dict[s
              "results": {s: summary(results[s]) for s in STRATEGIES}}
             for case, results in rows
         ],
+        "replanning": [
+            {"scenario": sc.name, "description": sc.description,
+             "results": {key: summary(results[key]) for key in REPLAN_ROWS}}
+            for sc, results in replans
+        ],
+    }
+
+
+def replan_json(sc: ReplanScenario, results: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "source": SOURCE,
+        "scenario": sc.name,
+        "description": sc.description,
+        "original": {
+            "forecast": sc.original.forecast,
+            "appliances": sc.original.appliances,
+            "tariff": {"source": SOURCE, "currency": CURRENCY, "price_per_kwh": sc.original.tariff},
+            "schedule": sc.previous_schedule,
+        },
+        "replan": {
+            "previous_forecast_start": sc.previous_forecast_start,
+            "locked_appliance_ids": sc.locked_appliance_ids,
+            "forecast": sc.new_forecast,
+            "tariff": {"source": SOURCE, "currency": CURRENCY, "price_per_kwh": sc.new_tariff},
+            "schedule": results["milp"],
+            "alternatives": {key: results[key] for key in REPLAN_ROWS
+                             if key not in ("previous", "milp")},
+        },
     }
 
 
@@ -252,12 +372,16 @@ def _dump(payload: Any) -> str:
 
 def main() -> list[Path]:
     rows = [(case, run_case(case)) for case in cases()]
+    replans = [(sc, run_replan_case(sc))
+               for sc in (build_replan_scenario(name) for name in REPLAN_SCENARIO_NAMES)]
     written = [
-        _write(DOCS_PATH, markdown(rows)),
-        _write(MOCK_DIR / "benchmark.json", _dump(benchmark_json(rows))),
+        _write(DOCS_PATH, markdown(rows, replans)),
+        _write(MOCK_DIR / "benchmark.json", _dump(benchmark_json(rows, replans))),
     ]
     written += [_write(MOCK_DIR / f"{case.name}.json", _dump(scenario_json(case, results)))
                 for case, results in rows]
+    written += [_write(MOCK_DIR / f"{sc.name}.json", _dump(replan_json(sc, results)))
+                for sc, results in replans]
     return written
 
 
