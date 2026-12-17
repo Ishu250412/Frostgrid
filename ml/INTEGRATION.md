@@ -102,6 +102,14 @@ available_capacity_kw = slot.capacity_kw - safe_baseline_kw
 
 **Important:** Do **not** clip negative `available_capacity_kw` to `0.0`. Negative `available_capacity_kw` signals an infeasible or overloaded slot where even zero flexible load exceeds capacity after uncertainty margin.
 
+### Solver-Independent MILP Integration (SciPy `milp` / HiGHS)
+
+The ML subsystem has **zero dependency on Google OR-Tools** and produces solver-agnostic JSON contracts (`ForecastResponse`). When the optimisation service uses `scipy.optimize.milp` (HiGHS), each slot `t` enforces:
+
+$$\sum_{i \in \text{Appliances}} P_i \cdot u_{i,t} \le \text{available\_capacity\_kw}_t = \text{capacity\_kw}_t - (\text{baseline\_kw}_t + \text{uncertainty\_kw}_t)$$
+
+Because `available_capacity_kw` is never clipped to zero, slots with `available_capacity_kw < 0` explicitly reveal baseline infeasibility/overload so the optimiser can defer interruptible loads, surface capacity violations, or trigger replanning rather than silently assuming `0 kW` headroom. Essential loads (`essential`, `lighting`, `networking`, `refrigeration`) are already included in `baseline_kw` and are never duplicated in flexible appliance requests.
+
 ## Fallback & Error Behaviour
 
 | Condition | `allow_fallback=True` | `allow_fallback=False` |
