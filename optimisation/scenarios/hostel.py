@@ -9,14 +9,15 @@ Load classification (contract section 2):
   APPLIANCE list the optimiser schedules. They never appear in the baseline.
 
 Slot ``t`` starts at ``forecast_start + t hours``; with the default 06:00 start, slot 0 is
-06:00-07:00 IST and slot 23 is 05:00-06:00 the next morning.
+06:00-07:00 IST and slot 23 is 05:00-06:00 the next morning. Appliance windows are configured in
+local clock hours and mapped to slots per forecast by ``appliances_for_forecast``.
 """
 
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, NamedTuple
 
 SOURCE = "simulation"
 SCHEMA_VERSION = "1.0"
@@ -123,41 +124,162 @@ def uncertainty_kw(baseline: float, relative: float) -> float:
 
 
 # --------------------------------------------------------------------------- flexible loads
+#
+# Appliance windows are configured in LOCAL clock hours (Asia/Kolkata), not slot indices, so the
+# same configuration fits a forecast that starts at any hour. ``appliances_for_forecast`` turns
+# them into contract appliances (slot indices relative to the forecast's first timestamp).
+#
+# A spec is a contract appliance with these fields in place of the slot fields:
+#   earliest_hour, latest_hour  local start hour of the first and last allowed slot (inclusive).
+#                               latest_hour < earliest_hour means the window crosses midnight;
+#                               a 24-hour window (e.g. 0..23) means "any hour".
+#   requested_hour              local hour the user would start it uncontrolled
+#                               (default earliest_hour).
+
+HOUR_FIELDS: tuple[str, ...] = ("earliest_hour", "latest_hour", "requested_hour")
+SLOT_FIELDS: tuple[str, ...] = ("earliest_slot", "latest_slot", "requested_slot")
+HOURS_PER_DAY = 24
 
 
-def flexible_appliances() -> list[dict[str, Any]]:
-    """Default flexible appliance list (contract appliance shape + ``requested_slot``).
+def flexible_appliance_specs() -> list[dict[str, Any]]:
+    """Default flexible appliance list, windows in local (IST) clock hours.
 
-    Slots are relative to a 06:00 forecast start. Fresh dicts every call (safe to mutate).
+    Fresh dicts every call (safe to mutate). Convert with ``appliances_for_forecast``.
     """
     return [
         # Geyser groups heat storage tanks; a tank holds heat, so heating may be split.
         {"appliance_id": "geyser-group-a-morning", "power_kw": 10.0, "required_slots": 2,
-         "earliest_slot": 0, "latest_slot": 4, "requested_slot": 0,
+         "earliest_hour": 6, "latest_hour": 10, "requested_hour": 6,
          "priority": "high", "essential": False, "interruptible": True},
         {"appliance_id": "geyser-group-b-morning", "power_kw": 10.0, "required_slots": 2,
-         "earliest_slot": 0, "latest_slot": 4, "requested_slot": 1,
+         "earliest_hour": 6, "latest_hour": 10, "requested_hour": 7,
          "priority": "high", "essential": False, "interruptible": True},
         {"appliance_id": "geyser-group-a-evening", "power_kw": 10.0, "required_slots": 2,
-         "earliest_slot": 10, "latest_slot": 16, "requested_slot": 12,
+         "earliest_hour": 16, "latest_hour": 22, "requested_hour": 18,
          "priority": "high", "essential": False, "interruptible": True},
         {"appliance_id": "geyser-group-b-evening", "power_kw": 10.0, "required_slots": 2,
-         "earliest_slot": 10, "latest_slot": 16, "requested_slot": 13,
+         "earliest_hour": 16, "latest_hour": 22, "requested_hour": 19,
          "priority": "high", "essential": False, "interruptible": True},
         # A wash cycle cannot be paused mid-way.
         {"appliance_id": "laundry-01", "power_kw": 6.0, "required_slots": 3,
-         "earliest_slot": 3, "latest_slot": 15, "requested_slot": 5,
+         "earliest_hour": 9, "latest_hour": 21, "requested_hour": 11,
          "priority": "low", "essential": False, "interruptible": False},
+        # Any hour of the day.
         {"appliance_id": "water-pump-overhead", "power_kw": 4.0, "required_slots": 2,
-         "earliest_slot": 0, "latest_slot": 23, "requested_slot": 0,
+         "earliest_hour": 0, "latest_hour": 23, "requested_hour": 6,
          "priority": "medium", "essential": False, "interruptible": True},
+        # After dinner, may run past midnight.
         {"appliance_id": "mess-dishwasher", "power_kw": 3.5, "required_slots": 2,
-         "earliest_slot": 16, "latest_slot": 22, "requested_slot": 16,
+         "earliest_hour": 22, "latest_hour": 4, "requested_hour": 22,
          "priority": "medium", "essential": False, "interruptible": False},
+        # Overnight charging, 20:00 to 06:00.
         {"appliance_id": "shuttle-ev-charger", "power_kw": 3.3, "required_slots": 4,
-         "earliest_slot": 14, "latest_slot": 23, "requested_slot": 14,
+         "earliest_hour": 20, "latest_hour": 5, "requested_hour": 20,
          "priority": "low", "essential": False, "interruptible": True},
     ]
+
+
+def _hour(spec: Mapping[str, Any], key: str) -> int:
+    value = spec[key]
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value < HOURS_PER_DAY:
+        raise ValueError(f"{spec.get('appliance_id')!r}: {key} must be an integer hour 0..23, "
+                         f"got {value!r}")
+    return value
+
+
+def _window_hours(spec: Mapping[str, Any]) -> tuple[int, int, int, int]:
+    """Validated (earliest_hour, latest_hour, requested_hour, window length in hours)."""
+    app_id = spec.get("appliance_id")
+    if slot_keys := [k for k in SLOT_FIELDS if k in spec]:
+        raise ValueError(f"{app_id!r}: spec windows are local hours; remove {', '.join(slot_keys)}")
+    earliest, latest = _hour(spec, "earliest_hour"), _hour(spec, "latest_hour")
+    requested = _hour(spec, "requested_hour") if "requested_hour" in spec else earliest
+    length = (latest - earliest) % HOURS_PER_DAY + 1
+    required = spec["required_slots"]
+    if (requested - earliest) % HOURS_PER_DAY + required > length:
+        raise ValueError(f"{app_id!r}: a {required}-slot run from requested_hour {requested} does "
+                         f"not fit the window {earliest:02d}:00-{latest:02d}:00")
+    return earliest, latest, requested, length
+
+
+def forecast_start_local(forecast: Mapping[str, Any]) -> datetime:
+    """The forecast's first slot timestamp in IST. Must be offset-aware and on the hour."""
+    slots = forecast.get("forecast") or []
+    if len(slots) != NUM_SLOTS:
+        raise ValueError(f"forecast must have {NUM_SLOTS} slots, got {len(slots)}")
+    start = datetime.fromisoformat(slots[0]["timestamp"])
+    if start.utcoffset() is None:
+        raise ValueError("forecast timestamps must be offset-aware")
+    start = start.astimezone(IST)
+    if (start.minute, start.second, start.microsecond) != (0, 0, 0):
+        raise ValueError(f"forecast must start on the hour, got {start.isoformat()}")
+    return start
+
+
+class ApplianceSlots(NamedTuple):
+    """Result of ``appliances_for_forecast``.
+
+    ``appliances``: contract appliances (slot indices) for the forecast.
+    ``clipped``: one entry per appliance whose window was cut by the 24-hour horizon; an entry with
+    ``dropped: true`` had too few slots left for ``required_slots`` and is NOT in ``appliances``.
+    """
+
+    appliances: list[dict[str, Any]]
+    clipped: list[dict[str, Any]]
+
+
+def appliances_for_forecast(
+    appliance_specs: Sequence[Mapping[str, Any]],
+    forecast: Mapping[str, Any],
+) -> ApplianceSlots:
+    """Map local-hour appliance specs onto slot indices relative to the forecast's first slot.
+
+    The requested hour occurs exactly once in the 24-hour horizon; the window is the occurrence
+    around it (earlier and later hours of the same window may fall before slot 0 or after slot 23).
+    Those parts are clipped and reported. A 24-hour window covers the whole horizon. If clipping
+    leaves the requested run past the window end, the requested slot moves back to the last start
+    that fits (reported as ``requested_slot_from``).
+    """
+    start_hour = forecast_start_local(forecast).hour
+    last = NUM_SLOTS - 1
+    appliances: list[dict[str, Any]] = []
+    clipped: list[dict[str, Any]] = []
+    for spec in appliance_specs:
+        earliest, latest, requested_hour, length = _window_hours(spec)
+        required = spec["required_slots"]
+        requested = (requested_hour - start_hour) % HOURS_PER_DAY
+        if length == HOURS_PER_DAY:
+            lo, hi = 0, last
+        else:
+            lo = requested - (requested_hour - earliest) % HOURS_PER_DAY
+            hi = requested + (latest - requested_hour) % HOURS_PER_DAY
+        c_lo, c_hi = max(lo, 0), min(hi, last)
+        fits = c_hi - c_lo + 1 >= required
+        new_requested = min(requested, c_hi - required + 1)
+        if (c_lo, c_hi) != (lo, hi):
+            entry: dict[str, Any] = {
+                "appliance_id": spec["appliance_id"],
+                "window_local": f"{earliest:02d}:00-{latest:02d}:00",
+                "unclipped_slots": [lo, hi],
+                "slots": [c_lo, c_hi],
+                "required_slots": required,
+                "dropped": not fits,
+            }
+            if fits and new_requested != requested:
+                entry["requested_slot_from"] = requested
+                entry["requested_slot"] = new_requested
+            clipped.append(entry)
+        if not fits:
+            continue
+        slot_values = {"earliest_slot": c_lo, "latest_slot": c_hi, "requested_slot": new_requested}
+        app: dict[str, Any] = {}
+        for key, value in spec.items():
+            if key == "earliest_hour":
+                app.update(slot_values)  # keep contract field order: slots after required_slots
+            elif key not in HOUR_FIELDS:
+                app[key] = value
+        appliances.append(app)
+    return ApplianceSlots(appliances, clipped)
 
 
 # --------------------------------------------------------------------------- forecast

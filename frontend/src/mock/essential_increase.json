@@ -250,6 +250,7 @@
       "interruptible": true
     }
   ],
+  "clipped_appliance_windows": [],
   "tariff": {
     "source": "simulation",
     "currency": "INR",
@@ -302,7 +303,7 @@
           14,
           15
         ],
-        "solve_time_ms": 0.226,
+        "solve_time_ms": 0.216,
         "objective": null,
         "energy_cost_inr": 1092.0,
         "total_delay_slots": 0,
@@ -427,7 +428,7 @@
           14,
           15
         ],
-        "solve_time_ms": 0.27,
+        "solve_time_ms": 0.262,
         "objective": null,
         "energy_cost_inr": 913.0,
         "total_delay_slots": 24,
@@ -552,7 +553,7 @@
           14,
           15
         ],
-        "solve_time_ms": 17.493,
+        "solve_time_ms": 17.855,
         "objective": 58200.206314,
         "energy_cost_inr": 893.0,
         "total_delay_slots": 7,

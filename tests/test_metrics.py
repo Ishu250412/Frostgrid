@@ -16,7 +16,7 @@ from optimisation.metrics import (
     schedule_metrics,
 )
 from optimisation.problem import Problem, build_problem
-from simulation.hostel import NUM_SLOTS, flat_forecast
+from optimisation.scenarios.hostel import NUM_SLOTS, flat_forecast
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

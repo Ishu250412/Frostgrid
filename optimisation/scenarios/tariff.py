@@ -7,7 +7,7 @@ The optimiser uses only relative differences between slots.
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from simulation.hostel import DEFAULT_START, IST, NUM_SLOTS, SLOT_MINUTES
+from optimisation.scenarios.hostel import DEFAULT_START, IST, NUM_SLOTS, SLOT_MINUTES
 
 SOURCE = "simulation"
 CURRENCY = "INR"

@@ -272,6 +272,7 @@
       "interruptible": true
     }
   ],
+  "clipped_appliance_windows": [],
   "tariff": {
     "source": "simulation",
     "currency": "INR",
@@ -318,7 +319,7 @@
       "diagnostics": {
         "overloaded_slots": [],
         "baseline_overload_slots": [],
-        "solve_time_ms": 0.242,
+        "solve_time_ms": 0.248,
         "objective": null,
         "energy_cost_inr": 1472.0,
         "total_delay_slots": 0,
@@ -457,7 +458,7 @@
       "diagnostics": {
         "overloaded_slots": [],
         "baseline_overload_slots": [],
-        "solve_time_ms": 0.371,
+        "solve_time_ms": 0.3,
         "objective": null,
         "energy_cost_inr": 1213.0,
         "total_delay_slots": 25,
@@ -596,7 +597,7 @@
       "diagnostics": {
         "overloaded_slots": [],
         "baseline_overload_slots": [],
-        "solve_time_ms": 59.73,
+        "solve_time_ms": 59.783,
         "objective": 43000.236956,
         "energy_cost_inr": 1229.5,
         "total_delay_slots": 11,

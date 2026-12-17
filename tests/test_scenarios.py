@@ -1,8 +1,8 @@
-"""Tests for simulation/: hostel model, tariff, scenarios and the generated fixtures."""
+"""Tests for optimisation/scenarios/: hostel model, tariff, scenarios and the generated fixtures."""
 
 import itertools
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -10,14 +10,17 @@ import pytest
 
 from optimisation.models import ForecastResponse
 from optimisation.problem import Problem, build_problem, parse_appliances
-from simulation.hostel import (
+from optimisation.scenarios.hostel import (
     DEFAULT_CAPACITY_KW,
+    DEFAULT_START,
     ESSENTIAL_LOAD_NAMES,
     IST,
     NUM_SLOTS,
-    flexible_appliances,
+    appliances_for_forecast,
+    flat_forecast,
+    flexible_appliance_specs,
 )
-from simulation.scenarios import (
+from optimisation.scenarios.scenarios import (
     SCENARIO_NAMES,
     Scenario,
     all_scenarios,
@@ -25,7 +28,7 @@ from simulation.scenarios import (
     contract_fixture_files,
     fixture_files,
 )
-from simulation.tariff import TARIFF_BANDS, band_for_hour, tariff_for_slots
+from optimisation.scenarios.tariff import TARIFF_BANDS, band_for_hour, tariff_for_slots
 
 FIXTURES = Path(__file__).parent / "fixtures"
 EXPECTED_SCENARIOS = {
@@ -126,13 +129,13 @@ def test_timestamps_start_at_06_ist_and_are_offset_aware(
 
 
 def test_essential_loads_are_not_in_appliance_list() -> None:
-    ids = {a["appliance_id"] for a in flexible_appliances()}
+    ids = {a["appliance_id"] for a in flexible_appliance_specs()}
     for essential in ESSENTIAL_LOAD_NAMES:
         assert not any(essential.replace("_", "-") in i for i in ids)
 
 
 def test_default_appliance_list_has_required_loads() -> None:
-    by_id = {a["appliance_id"]: a for a in flexible_appliances()}
+    by_id = {a["appliance_id"]: a for a in flexible_appliance_specs()}
     geysers = [a for i, a in by_id.items() if i.startswith("geyser-group-")]
     assert {i.split("-")[2] for i in by_id if i.startswith("geyser-group-")} == {"a", "b"}
     assert all(g["power_kw"] == 10.0 for g in geysers)
@@ -142,6 +145,133 @@ def test_default_appliance_list_has_required_loads() -> None:
 
 def test_scenarios_are_deterministic() -> None:
     assert all_scenarios() == all_scenarios()
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED_SCENARIOS))
+def test_default_06_start_clips_no_window(name: str, scenarios: dict[str, Scenario]) -> None:
+    assert scenarios[name].clipped_windows == []
+
+
+# --------------------------------------------------------------------------- local hours → slots
+
+
+def forecast_at(hour: int, minute: int = 0) -> dict[str, Any]:
+    start = DEFAULT_START.replace(hour=hour, minute=minute)
+    return flat_forecast(25.0, 3.0, 60.0, forecast_id="t", scenario="t", start=start)
+
+
+def spec(**overrides: Any) -> dict[str, Any]:
+    base = {"appliance_id": "x", "power_kw": 1.0, "required_slots": 2, "earliest_hour": 6,
+            "latest_hour": 10, "requested_hour": 7, "priority": "low", "essential": False,
+            "interruptible": True}
+    return {**base, **overrides}
+
+
+def windows(apps: list[dict[str, Any]]) -> dict[str, tuple[int, int, int]]:
+    return {a["appliance_id"]: (a["earliest_slot"], a["latest_slot"], a["requested_slot"])
+            for a in apps}
+
+
+def test_06_start_maps_default_specs_to_expected_slots() -> None:
+    apps, clipped = appliances_for_forecast(flexible_appliance_specs(), forecast_at(6))
+    assert clipped == []
+    assert windows(apps) == {
+        "geyser-group-a-morning": (0, 4, 0), "geyser-group-b-morning": (0, 4, 1),
+        "geyser-group-a-evening": (10, 16, 12), "geyser-group-b-evening": (10, 16, 13),
+        "laundry-01": (3, 15, 5), "water-pump-overhead": (0, 23, 0),
+        "mess-dishwasher": (16, 22, 16), "shuttle-ev-charger": (14, 23, 14),
+    }
+    # Contract shape: hour fields replaced by slot fields, nothing else changed.
+    for app, sp in zip(apps, flexible_appliance_specs()):
+        assert not {"earliest_hour", "latest_hour", "requested_hour"} & set(app)
+        assert {k: v for k, v in app.items() if not k.endswith("_slot")} == \
+            {k: v for k, v in sp.items() if not k.endswith("_hour")}
+    parse_appliances(apps, num_slots=NUM_SLOTS)
+
+
+def test_midnight_start_keeps_geysers_in_the_morning_and_clips_overnight_loads() -> None:
+    apps, clipped = appliances_for_forecast(flexible_appliance_specs(), forecast_at(0))
+    w = windows(apps)
+    assert w["geyser-group-a-morning"] == (6, 10, 6)  # 06:00-10:00 local
+    assert w["geyser-group-b-evening"] == (16, 22, 19)
+    assert w["water-pump-overhead"] == (0, 23, 6)  # any-hour window is never clipped
+    assert w["mess-dishwasher"] == (22, 23, 22)
+    assert w["shuttle-ev-charger"] == (20, 23, 20)
+    assert clipped == [
+        {"appliance_id": "mess-dishwasher", "window_local": "22:00-04:00",
+         "unclipped_slots": [22, 28], "slots": [22, 23], "required_slots": 2, "dropped": False},
+        {"appliance_id": "shuttle-ev-charger", "window_local": "20:00-05:00",
+         "unclipped_slots": [20, 29], "slots": [20, 23], "required_slots": 4, "dropped": False},
+    ]
+    parse_appliances(apps, num_slots=NUM_SLOTS)
+
+
+def test_window_clipped_at_horizon_start() -> None:
+    # Start 08:00; window 06:00-10:00 requested 08:00 -> slots -2..2, clipped to 0..2.
+    apps, clipped = appliances_for_forecast([spec(requested_hour=8)], forecast_at(8))
+    assert windows(apps) == {"x": (0, 2, 0)}
+    assert clipped[0]["unclipped_slots"] == [-2, 2] and clipped[0]["slots"] == [0, 2]
+
+
+def test_clipped_window_too_short_is_dropped_and_reported() -> None:
+    # Start 07:00: requested 06:00 is slot 23; window 06:00-10:00 -> slots 23..27, clipped to 23.
+    apps, clipped = appliances_for_forecast(
+        [spec(required_slots=1, requested_hour=6)], forecast_at(7))
+    assert windows(apps) == {"x": (23, 23, 23)}
+    apps, clipped = appliances_for_forecast([spec(requested_hour=6)], forecast_at(7))
+    assert apps == []  # 2 slots needed, 1 left
+    assert clipped[0]["dropped"] is True and clipped[0]["slots"] == [23, 23]
+
+
+def test_requested_slot_moves_back_when_clipping_cuts_the_requested_run() -> None:
+    # Start 09:00: requested 08:00 is slot 23; window 06:00-10:00 -> slots 21..25, clipped to
+    # 21..23. A 2-slot run from slot 23 would leave the horizon, so it starts at 22.
+    apps, clipped = appliances_for_forecast(
+        [spec(requested_hour=8, required_slots=2)], forecast_at(9))
+    assert windows(apps) == {"x": (21, 23, 22)}
+    assert clipped[0]["requested_slot_from"] == 23 and clipped[0]["requested_slot"] == 22
+
+
+def test_requested_hour_defaults_to_earliest_hour() -> None:
+    sp = spec()
+    del sp["requested_hour"]
+    apps, _ = appliances_for_forecast([sp], forecast_at(6))
+    assert windows(apps) == {"x": (0, 4, 0)}
+
+
+def test_forecast_start_is_read_in_ist_whatever_the_offset() -> None:
+    fc = forecast_at(6)
+    for slot in fc["forecast"]:  # same instants, written in UTC
+        slot["timestamp"] = datetime.fromisoformat(slot["timestamp"]).astimezone(
+            timezone.utc).isoformat()
+    apps, _ = appliances_for_forecast([spec()], fc)
+    assert windows(apps) == {"x": (0, 4, 1)}
+
+
+@pytest.mark.parametrize("overrides, match", [
+    ({"earliest_hour": 24}, "integer hour"),
+    ({"latest_hour": 6.5}, "integer hour"),
+    ({"requested_hour": True}, "integer hour"),
+    ({"requested_hour": 10}, "does not fit"),  # 2-slot run from 10:00 leaves the window
+    ({"requested_hour": 11}, "does not fit"),
+    ({"earliest_slot": 0}, "local hours"),
+])
+def test_invalid_specs_rejected(overrides: dict[str, Any], match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        appliances_for_forecast([spec(**overrides)], forecast_at(6))
+
+
+def test_forecast_must_be_offset_aware_on_the_hour_and_24_slots() -> None:
+    naive = forecast_at(6)
+    naive["forecast"][0]["timestamp"] = "2026-12-18T06:00:00"
+    with pytest.raises(ValueError, match="offset-aware"):
+        appliances_for_forecast([spec()], naive)
+    with pytest.raises(ValueError, match="on the hour"):
+        appliances_for_forecast([spec()], forecast_at(6, minute=30))
+    short = forecast_at(6)
+    short["forecast"] = short["forecast"][:23]
+    with pytest.raises(ValueError, match="24 slots"):
+        appliances_for_forecast([spec()], short)
 
 
 # --------------------------------------------------------------------------- scenario behaviour
@@ -254,7 +384,7 @@ def test_tariff_rejects_naive_start() -> None:
 
 @pytest.mark.parametrize("name", sorted(EXPECTED_SCENARIOS))
 def test_fixtures_match_generator(name: str, scenarios: dict[str, Scenario]) -> None:
-    """Fails if fixtures are stale: regenerate with `python -m simulation.scenarios`."""
+    """Fails if fixtures are stale: regenerate with `python -m optimisation.scenarios.scenarios`."""
     for filename, payload in fixture_files(scenarios[name]).items():
         path = FIXTURES / filename
         assert path.exists(), f"missing fixture {path}"

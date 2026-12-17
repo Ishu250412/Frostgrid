@@ -22,7 +22,7 @@
           "priority_weighted_delay_slots": 0,
           "capacity_violations": 1,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.33
+          "solve_time_ms": 0.318
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -35,7 +35,7 @@
           "priority_weighted_delay_slots": 49,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.301
+          "solve_time_ms": 0.302
         },
         "milp": {
           "status": "OPTIMAL",
@@ -48,7 +48,7 @@
           "priority_weighted_delay_slots": 27,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 58.297
+          "solve_time_ms": 62.75
         }
       }
     },
@@ -67,7 +67,7 @@
           "priority_weighted_delay_slots": 0,
           "capacity_violations": 4,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.227
+          "solve_time_ms": 0.228
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -80,7 +80,7 @@
           "priority_weighted_delay_slots": 49,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.279
+          "solve_time_ms": 0.269
         },
         "milp": {
           "status": "OPTIMAL",
@@ -93,7 +93,7 @@
           "priority_weighted_delay_slots": 37,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 42.352
+          "solve_time_ms": 42.241
         }
       }
     },
@@ -112,7 +112,7 @@
           "priority_weighted_delay_slots": 0,
           "capacity_violations": 3,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.242
+          "solve_time_ms": 0.248
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -125,7 +125,7 @@
           "priority_weighted_delay_slots": 52,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.371
+          "solve_time_ms": 0.3
         },
         "milp": {
           "status": "OPTIMAL",
@@ -138,7 +138,7 @@
           "priority_weighted_delay_slots": 31,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 59.73
+          "solve_time_ms": 59.783
         }
       }
     },
@@ -157,7 +157,7 @@
           "priority_weighted_delay_slots": 0,
           "capacity_violations": 4,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.219
+          "solve_time_ms": 0.214
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -170,7 +170,7 @@
           "priority_weighted_delay_slots": 49,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.262
+          "solve_time_ms": 0.264
         },
         "milp": {
           "status": "OPTIMAL",
@@ -183,7 +183,7 @@
           "priority_weighted_delay_slots": 27,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 15.965
+          "solve_time_ms": 15.837
         }
       }
     },
@@ -205,7 +205,7 @@
             14,
             15
           ],
-          "solve_time_ms": 0.226
+          "solve_time_ms": 0.216
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -221,7 +221,7 @@
             14,
             15
           ],
-          "solve_time_ms": 0.27
+          "solve_time_ms": 0.262
         },
         "milp": {
           "status": "OPTIMAL",
@@ -237,7 +237,7 @@
             14,
             15
           ],
-          "solve_time_ms": 17.493
+          "solve_time_ms": 17.855
         }
       }
     },
@@ -256,7 +256,7 @@
           "priority_weighted_delay_slots": 0,
           "capacity_violations": 1,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.232
+          "solve_time_ms": 0.244
         },
         "greedy": {
           "status": "FEASIBLE",
@@ -269,7 +269,7 @@
           "priority_weighted_delay_slots": 57,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 0.297
+          "solve_time_ms": 0.306
         },
         "milp": {
           "status": "OPTIMAL",
@@ -282,7 +282,7 @@
           "priority_weighted_delay_slots": 9,
           "capacity_violations": 0,
           "baseline_overload_slots": [],
-          "solve_time_ms": 58.132
+          "solve_time_ms": 63.015
         }
       }
     },
@@ -326,7 +326,7 @@
             22,
             23
           ],
-          "solve_time_ms": 0.302
+          "solve_time_ms": 0.226
         },
         "greedy": {
           "status": "INFEASIBLE",
@@ -364,7 +364,7 @@
             22,
             23
           ],
-          "solve_time_ms": 0.026
+          "solve_time_ms": 0.032
         },
         "milp": {
           "status": "INFEASIBLE",
@@ -402,7 +402,7 @@
             22,
             23
           ],
-          "solve_time_ms": 0.021
+          "solve_time_ms": 0.024
         }
       }
     }

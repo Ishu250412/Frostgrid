@@ -8,7 +8,7 @@ import pytest
 
 import scripts.benchmark as bench
 from optimisation.models import ScheduleResponse
-from simulation.scenarios import SCENARIO_NAMES
+from optimisation.scenarios.scenarios import SCENARIO_NAMES
 
 
 @pytest.fixture(scope="module")

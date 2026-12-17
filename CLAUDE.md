@@ -7,8 +7,10 @@ appliances (geysers, laundry, etc.) so total load stays under facility capacity.
 Forecast → Optimise → Validate → Publish → Monitor → Replan. AWS (Lambda, Step Functions, DynamoDB,
 API Gateway, Amplify) is owned by Member 1. ML forecasting is owned by Member 2 (Jay).
 
-**I am Member 3. I own:** `optimisation/`, `simulation/`, `frontend/`, and tests for them in `tests/`.
-Do not edit `ml/`, `backend/` or `infrastructure/` unless I ask explicitly.
+**I am Member 3. I own:** `optimisation/` (including the test scenarios in `optimisation/scenarios/`),
+`frontend/`, and tests for them in `tests/`.
+Do not edit `ml/`, `backend/`, `infrastructure/` or `simulation/` (the ML team's package) unless I ask
+explicitly.
 
 ## Source of truth
 `docs/ML_INTERFACE_CONTRACT.md` is the agreed interface. When anything conflicts with it, follow the
@@ -44,6 +46,12 @@ contract. Read it before changing any data model.
 - `requested_slot` (ADDED, default = earliest_slot): when the user would run it uncontrolled.
   Used for the uncontrolled baseline and the delay penalty. Confirm with team before relying on it elsewhere.
 - Reject an appliance with `essential: true` in the flexible list (it belongs in baseline).
+- Scenario config (`optimisation/scenarios/`) stores windows as LOCAL clock hours (Asia/Kolkata):
+  `earliest_hour`, `latest_hour` (inclusive; `latest < earliest` crosses midnight; a 24-hour window
+  means any hour), `requested_hour`. `appliances_for_forecast(specs, forecast)` maps them to slot
+  indices relative to the forecast's first timestamp, clips windows that fall outside the 24-hour
+  horizon and reports what it clipped (dropping, and reporting, any that no longer fit). Always go
+  through it: never hard-code slot indices that assume a 06:00 start.
 
 ## Schedule output (contract)
 Fields: schema_version, facility_id, forecast_id, schedule_version, status
@@ -70,19 +78,26 @@ to greedy). Round solver values (x > 0.5) before building allocations, then vali
 Minimise `α·peak + β·Σ tariff_t·flexible_energy_t + γ·Σ priority_weight_i·delay_i`, where
 delay = start slot − requested_slot (≥ 0 when shifted later; use absolute value). Priority weights:
 high 3, medium 2, low 1. Peak dominates (α ≫ β, γ). Tariff is a synthetic time-of-day price per slot
-from the facility config (simulation/), not from the forecast.
+from the facility config (`optimisation/scenarios/tariff.py`), not from the forecast.
 
 ## Layout
 ```
 optimisation/  models.py  problem.py  uncontrolled.py  greedy.py  milp.py  validator.py  metrics.py  scheduler.py
-simulation/    hostel.py  scenarios.py  tariff.py
+optimisation/scenarios/  hostel.py  scenarios.py  tariff.py   (simulated hostel, tariff, named scenarios)
+scripts/       benchmark.py
 tests/         test_problem.py  test_greedy.py  test_milp.py  test_validator.py  test_scenarios.py
+               test_benchmark.py  test_metrics.py  test_ml_integration.py
 tests/fixtures/  forecast_normal.json  forecast_cold_wave.json  forecast_overload.json  appliances.json
 frontend/      React + Vite + Tailwind + Recharts
 ```
 Public entry point: `optimisation.scheduler.optimise(forecast: dict, appliances: list[dict],
 tariff: list[float] | None = None, strategy: str = "milp", time_limit_s: float = 5.0) -> dict`.
 It takes and returns plain JSON-compatible dicts, so Member 1 can call it from Lambda.
+
+Regenerate generated files from the repo root (never edit them by hand):
+- Fixtures: `python -m optimisation.scenarios.scenarios` (writes `tests/fixtures/`)
+- Benchmark: `python -m scripts.benchmark` (writes `docs/benchmark.md`, `frontend/src/mock/*.json`)
+- `simulation/` at the repo root is the ML team's package; do not import from it or edit it.
 
 ## Stack and conventions
 - Python 3.13, Windows dev (PowerShell). Use only libraries with Python 3.13 wheels; Lambda runtime is python3.13. Libraries: scipy (MILP), pydantic v2, numpy, pytest. No ortools. Pin versions in

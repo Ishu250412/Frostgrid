@@ -2,8 +2,8 @@
 
 Regenerate the JSON fixtures with::
 
-    python -m simulation.scenarios            # writes tests/fixtures/
-    python -m simulation.scenarios OUT_DIR
+    python -m optimisation.scenarios.scenarios            # writes tests/fixtures/
+    python -m optimisation.scenarios.scenarios OUT_DIR
 
 All output is simulated (``"source": "simulation"``, ``forecast_source: "mock"``).
 """
@@ -15,19 +15,20 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from simulation.hostel import (
+from optimisation.scenarios.hostel import (
     COLD_WAVE_WEATHER,
     DEFAULT_START,
     SOURCE,
     HostelDay,
     _by_hour,
+    appliances_for_forecast,
     build_forecast,
     flat_forecast,
-    flexible_appliances,
+    flexible_appliance_specs,
 )
-from simulation.tariff import tariff_for_slots
+from optimisation.scenarios.tariff import tariff_for_slots
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures"
 
 
@@ -38,6 +39,7 @@ class Scenario:
     forecast: dict[str, Any]
     appliances: list[dict[str, Any]]
     tariff: list[float]
+    clipped_windows: list[dict[str, Any]]  # appliance windows cut by the horizon (see hostel.py)
     source: str = SOURCE
 
 
@@ -46,17 +48,17 @@ STACKED_GEYSER_GROUPS: tuple[str, ...] = ("a", "b", "c")
 
 def _stacked_geysers(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Annex geyser group C is added, and every geyser group in a session is requested at
-    the session's first requested slot (06:00 and 18:00 with the default start).
+    the session's first requested hour (06:00 and 18:00).
 
-    With only groups A and B, stacking cannot beat ``normal``: there A (slots 0-1) and
-    B (slots 1-2) already overlap in slot 1, so the uncontrolled peak would be identical.
+    With only groups A and B, stacking cannot beat ``normal``: there A (06:00-08:00) and
+    B (07:00-09:00) already overlap at 07:00, so the uncontrolled peak would be identical.
     """
     for session in ("morning", "evening"):
         template = next(a for a in apps if a["appliance_id"] == f"geyser-group-a-{session}")
         apps.append({**template, "appliance_id": f"geyser-group-c-{session}"})
         by_id = {app["appliance_id"]: app for app in apps}
         for group in STACKED_GEYSER_GROUPS:
-            by_id[f"geyser-group-{group}-{session}"]["requested_slot"] = template["requested_slot"]
+            by_id[f"geyser-group-{group}-{session}"]["requested_hour"] = template["requested_hour"]
     return apps
 
 
@@ -81,19 +83,19 @@ EXAM_WEEK_EXTRA_ESSENTIAL = {
 def _greedy_trap(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Two large non-interruptible loads with tight, overlapping morning windows.
 
-    Slots 3-6 (09:00-12:00) have low baseline, lowest at slots 4-5. Greedy places the
-    high-priority boiler preheat first, in the block with the lowest worst-slot load (4-5);
-    every remaining dryer block (4-5 or 5-6) then overlaps it in slot 5, stacking 40 kW there.
-    A lower-peak valid schedule exists: boiler 3-4, dryers 5-6.
+    09:00-13:00 has low baseline, lowest at 10:00-12:00. Greedy places the high-priority boiler
+    preheat first, in the block with the lowest worst-slot load (10:00-12:00); every remaining
+    dryer block (10:00-12:00 or 11:00-13:00) then overlaps it at 11:00, stacking 40 kW there.
+    A lower-peak valid schedule exists: boiler 09:00-11:00, dryers 11:00-13:00.
     """
     return apps + [
         # Mess steam-kettle boiler preheat before lunch; a preheat cycle cannot be paused.
         {"appliance_id": "mess-boiler-preheat", "power_kw": 20.0, "required_slots": 2,
-         "earliest_slot": 3, "latest_slot": 6, "requested_slot": 3,
+         "earliest_hour": 9, "latest_hour": 12, "requested_hour": 9,
          "priority": "high", "essential": False, "interruptible": False},
         # Laundry tumble-dryer bank (4 x 5 kW) running one drying cycle on the morning wash.
         {"appliance_id": "laundry-dryer-bank", "power_kw": 20.0, "required_slots": 2,
-         "earliest_slot": 4, "latest_slot": 6, "requested_slot": 4,
+         "earliest_hour": 10, "latest_hour": 12, "requested_hour": 10,
          "priority": "medium", "essential": False, "interruptible": False},
     ]
 
@@ -102,6 +104,7 @@ def _greedy_trap(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 class _Spec:
     description: str
     day: HostelDay
+    # Edits the default local-hour appliance specs; slots are assigned per forecast afterwards.
     appliances: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] = lambda apps: apps
 
 
@@ -154,12 +157,15 @@ def build_scenario(name: str, start=DEFAULT_START) -> Scenario:
         raise ValueError(f"unknown scenario {name!r}; choose from {', '.join(SCENARIO_NAMES)}")
     day = replace(spec.day, start=start)
     forecast_id = f"sim-{name.replace('_', '-')}-{start.strftime('%Y%m%dT%H%M')}"
+    forecast = build_forecast(day, forecast_id=forecast_id, scenario=name)
+    appliances, clipped = appliances_for_forecast(spec.appliances(flexible_appliance_specs()), forecast)
     return Scenario(
         name=name,
         description=spec.description,
-        forecast=build_forecast(day, forecast_id=forecast_id, scenario=name),
-        appliances=spec.appliances(flexible_appliances()),
+        forecast=forecast,
+        appliances=appliances,
         tariff=tariff_for_slots(start),
+        clipped_windows=clipped,
     )
 
 

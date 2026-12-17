@@ -185,7 +185,7 @@ def optimise(
 ) -> dict[str, Any]:
     """Schedule flexible appliances under the forecast's safe capacity.
 
-    ``tariff`` is a price per kWh per slot (e.g. ``simulation.tariff.tariff_for_slots``); when
+    ``tariff`` is a price per kWh per slot (e.g. ``optimisation.scenarios.tariff.tariff_for_slots``); when
     None, the tariff term is left out of the objective. Returns a JSON-compatible dict shaped like
     ``ScheduleResponse``. Raises ``InputValidationError`` for invalid input.
     """

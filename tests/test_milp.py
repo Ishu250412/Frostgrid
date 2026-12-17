@@ -22,8 +22,8 @@ from optimisation.problem import InputValidationError, build_problem
 from optimisation.scheduler import optimise
 from optimisation.uncontrolled import uncontrolled_assignment
 from optimisation.validator import validate_schedule
-from simulation.hostel import NUM_SLOTS, flat_forecast
-from simulation.tariff import tariff_for_slots
+from optimisation.scenarios.hostel import NUM_SLOTS, flat_forecast
+from optimisation.scenarios.tariff import tariff_for_slots
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SCENARIO_FIXTURES = [

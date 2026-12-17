@@ -13,7 +13,7 @@ import pytest
 from optimisation.models import Allocation, Appliance
 from optimisation.problem import InputValidationError
 from optimisation.validator import Violation, validate_schedule
-from simulation.hostel import flat_forecast
+from optimisation.scenarios.hostel import flat_forecast
 
 
 def forecast(overrides: dict[int, tuple[float, float]] | None = None) -> dict[str, Any]:

@@ -14,7 +14,7 @@ from optimisation.models import to_allocations
 from optimisation.problem import Problem, build_problem
 from optimisation.uncontrolled import uncontrolled_assignment
 from optimisation.validator import validate_schedule
-from simulation.hostel import NUM_SLOTS, flat_forecast
+from optimisation.scenarios.hostel import NUM_SLOTS, flat_forecast
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SCENARIO_FIXTURES = [
