@@ -1,6 +1,6 @@
 {
     "model_version": "1.0.0",
-    "evaluated_at_utc": "2026-12-17T07:21:38.069417+00:00",
+    "evaluated_at_utc": "2026-12-17T07:23:52.089567+00:00",
     "conditional_on_perfect_weather_information": true,
     "weather_condition_note": "Primary test metrics use realised historical Open-Meteo weather over each 24h horizon and therefore reflect performance conditional on accurate weather forecasts; see weather_forecast_sensitivity for noisy NWP.",
     "dataset_sha256": "4a877769d749e514730f5aff425ee8d6b02e7b3c6d15c8e0675045f304857db5",

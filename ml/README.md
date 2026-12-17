@@ -101,8 +101,8 @@ python -m pytest ml/tests --cov=ml --cov=simulation --cov=data --cov-report=term
 
 ## Artifact Footprint & Runtime
 
-- Model artifact (`ml/artifacts/baseline_rf_model.joblib`): **6.419 MB** (`6,731,251 bytes`)
-- Training duration: ~9.0 s on local CPU (18,244 supervised rows)
+- Model artifact (`ml/artifacts/baseline_rf_model.joblib`): **6.419 MB** (`6,731,257 bytes`)
+- Training duration: ~13.6 s on local CPU (18,244 supervised rows)
 - Single 24-hour recursive inference: sub-second latency, suitable for stateless API workers or containerised services.
 
 ## Related Documentation

@@ -7,7 +7,7 @@
 - **Version:** `1.0.0`
 - **Target Variable:** `actual_baseline_kw` (non-controllable hostel electricity demand in kW)
 - **Fallback Benchmark:** `Seasonal Naive` (`prediction(t) = actual_baseline(t - 24h)`)
-- **Artifact Size:** `6.419 MB` (`6,731,251 bytes`, compressed joblib)
+- **Artifact Size:** `6.419 MB` (`6,731,257 bytes`, compressed joblib)
 
 ## Intended Use
 
