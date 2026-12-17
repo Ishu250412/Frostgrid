@@ -31,7 +31,7 @@ contract. Read it before changing any data model.
    (zero-based, latest inclusive). `interruptible: false` ⇒ contiguous slots (use start-time variables).
 6. Every schedule passes the independent validator (`optimisation/validator.py`) before being returned
    as OPTIMAL/FEASIBLE. A failed or invalid schedule is never returned as active.
-7. Fallback chain: CP-SAT (5 s limit) → greedy (if valid) → status INFEASIBLE/ERROR with a reason.
+7. Fallback chain: MILP (5 s limit) → greedy (if valid) → status INFEASIBLE/ERROR with a reason.
    Never retry an infeasible problem as if it were a transient error.
 8. Never fabricate metrics. Unavailable metrics are `null`. `peak_reduction_percent` is null if original peak is 0.
 
@@ -47,14 +47,26 @@ contract. Read it before changing any data model.
 
 ## Schedule output (contract)
 Fields: schema_version, facility_id, forecast_id, schedule_version, status
-(OPTIMAL | FEASIBLE | INFEASIBLE | ERROR), strategy (uncontrolled | greedy | cpsat), original_peak_kw,
+(OPTIMAL | FEASIBLE | INFEASIBLE | ERROR), strategy (uncontrolled | greedy | milp), original_peak_kw,
 optimised_peak_kw, peak_reduction_percent, capacity_violations, allocations
 (one entry per appliance per operating slot: appliance_id, assigned_slot, power_kw), plus
 diagnostics (overloaded_slots, solve_time_ms, objective, message).
 - Peaks use POINT baseline + flexible load (before vs after, same horizon).
 - capacity_violations use SAFE baseline + flexible load.
 
-## Objective (CP-SAT)
+## Solver: SciPy MILP (not OR-Tools)
+OR-Tools is BLOCKED on this machine (Windows Application Control, WinError 4551). Do not import
+`ortools` anywhere. Use `scipy.optimize.milp` (HiGHS) with `integrality` = 1 for binary variables,
+`bounds` 0–1, `LinearConstraint` for capacity/duration/peak rows, and
+`options={"time_limit": time_limit_s, "disp": False}`. Map result: optimal → OPTIMAL; time limit
+with a feasible solution → FEASIBLE; infeasible → INFEASIBLE; anything else → ERROR (then fall back
+to greedy). Round solver values (x > 0.5) before building allocations, then validate.
+- Interruptible appliance: binary x[i,t] for t in window, Σ x[i,t] = required_slots.
+- Non-interruptible: binary y[i,s] per feasible start s, Σ_s y[i,s] = 1; running in t = Σ of y covering t.
+- peak M is continuous: M ≥ point_baseline_t + flexible_t for every t.
+- Capacity rows use the SAFE baseline in integer watts.
+
+## Objective (MILP)
 Minimise `α·peak + β·Σ tariff_t·flexible_energy_t + γ·Σ priority_weight_i·delay_i`, where
 delay = start slot − requested_slot (≥ 0 when shifted later; use absolute value). Priority weights:
 high 3, medium 2, low 1. Peak dominates (α ≫ β, γ). Tariff is a synthetic time-of-day price per slot
@@ -62,21 +74,21 @@ from the facility config (simulation/), not from the forecast.
 
 ## Layout
 ```
-optimisation/  models.py  problem.py  uncontrolled.py  greedy.py  cpsat.py  validator.py  metrics.py  scheduler.py
+optimisation/  models.py  problem.py  uncontrolled.py  greedy.py  milp.py  validator.py  metrics.py  scheduler.py
 simulation/    hostel.py  scenarios.py  tariff.py
-tests/         test_problem.py  test_greedy.py  test_cpsat.py  test_validator.py  test_scenarios.py
+tests/         test_problem.py  test_greedy.py  test_milp.py  test_validator.py  test_scenarios.py
 tests/fixtures/  forecast_normal.json  forecast_cold_wave.json  forecast_overload.json  appliances.json
 frontend/      React + Vite + Tailwind + Recharts
 ```
 Public entry point: `optimisation.scheduler.optimise(forecast: dict, appliances: list[dict],
-tariff: list[float] | None = None, strategy: str = "cpsat", time_limit_s: float = 5.0) -> dict`.
+tariff: list[float] | None = None, strategy: str = "milp", time_limit_s: float = 5.0) -> dict`.
 It takes and returns plain JSON-compatible dicts, so Member 1 can call it from Lambda.
 
 ## Stack and conventions
-- Python 3.13, Windows dev (PowerShell). Libraries: ortools, pydantic v2, numpy, pytest. Pin versions in
+- Python 3.13, Windows dev (PowerShell). Use only libraries with Python 3.13 wheels; Lambda runtime is python3.13. Libraries: scipy (MILP), pydantic v2, numpy, pytest. No ortools. Pin versions in
   `optimisation/requirements.txt`.
 - Type hints everywhere, small pure functions, no global state, deterministic output
-  (fixed solver seed, `num_workers=1` for tests).
+  (HiGHS is deterministic for a given input; break ties by slot index and appliance_id).
 - Simulated/synthetic data must be labelled `"source": "simulation"`.
 - Frontend: function components, Recharts, Tailwind. Data comes from `src/api.js`, which reads
   mock JSON from `src/mock/` when `VITE_API_BASE_URL` is unset, else calls the backend API
@@ -94,5 +106,5 @@ It takes and returns plain JSON-compatible dicts, so Member 1 can call it from L
 
 ## Working style
 - Before writing code for a step, briefly state the plan and the files you'll touch.
-- After changes, run `pytest -q` and fix failures before saying a step is done.
+- After changes, run `python -m pytest -q` (pytest.exe is blocked on this machine; venv is in `venv/`) and fix failures before saying a step is done.
 - Don't invent results or numbers in docs; report what tests/benchmarks actually produce.
