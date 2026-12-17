@@ -1,7 +1,11 @@
 
 from datetime import datetime, timezone
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+
+from ml.predict import generate_forecast
+from ml.schemas import ForecastRequest, ForecastError
+from simulation.scenarios import generate_scenario, SCENARIO_NAMES
 from pydantic import BaseModel, Field
 
 
@@ -36,6 +40,9 @@ class ForecastSlot(BaseModel):
     baseline_kw: float = Field(ge=0)
     uncertainty_kw: float = Field(ge=0)
 
+class ScenarioForecastRequest(BaseModel):
+    scenario: str
+    seed: int = 42
 
 class OptimiseRequest(BaseModel):
     facility_id: str
@@ -82,8 +89,76 @@ def get_forecast():
         ],
         "source": "mock_data"
     }
+# --------------------------------
+# Scenario-Based Forecast API
+# --------------------------------
 
+@app.post("/api/v1/forecast/scenario")
+def create_scenario_forecast(request: ScenarioForecastRequest):
 
+    if request.scenario not in SCENARIO_NAMES:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "Unknown scenario",
+                "available_scenarios": list(SCENARIO_NAMES)
+            }
+        )
+
+    try:
+        scenario = generate_scenario(
+            request.scenario,
+            seed=request.seed
+        )
+
+        forecast_request = ForecastRequest(
+            facility_id=scenario.metadata["facility_id"],
+            forecast_start=scenario.forecast_start,
+            timezone="Asia/Kolkata",
+            slot_minutes=60,
+            horizon_hours=24,
+            capacity_kw=scenario.metadata["capacity_kw"],
+            recent_observations=scenario.recent_observations,
+            future_weather=scenario.future_weather,
+            allow_fallback=True,
+            is_mock=False
+        )
+
+        forecast_response = generate_forecast(forecast_request)
+
+        return {
+            "scenario": scenario.name,
+            "description": scenario.description,
+            "metadata": scenario.metadata,
+            "forecast": forecast_response.model_dump(mode="json")
+        }
+
+    except ForecastError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=exc.to_dict()
+        ) from exc
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc)
+        ) from exc
+# --------------------------------
+# ML Forecast API
+# --------------------------------
+
+@app.post("/api/v1/forecast")
+def create_forecast(request: ForecastRequest):
+    try:
+        response = generate_forecast(request)
+        return response.model_dump(mode="json")
+
+    except ForecastError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=exc.to_dict()
+        ) from exc
 # ---------------------------------
 # Optimisation API
 # ---------------------------------
