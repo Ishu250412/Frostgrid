@@ -18,6 +18,6 @@
         "stride_hours": 6
     },
     "dataset_sha256": "4a877769d749e514730f5aff425ee8d6b02e7b3c6d15c8e0675045f304857db5",
-    "calibrated_at_utc": "2026-12-17T07:23:34.334080+00:00",
+    "calibrated_at_utc": "2026-12-17T07:46:47.700056+00:00",
     "interpretation_note": "Empirical quantile calibration over historical validation residuals; it provides a calibrated historical upper margin and does not represent a mathematical guarantee of future coverage under distribution shift."
 }

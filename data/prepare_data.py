@@ -9,9 +9,13 @@ import pandas as pd
 
 from data.download_weather import (
     METADATA_FILE,
+    MULTILOCATION_METADATA_FILE,
     OUTPUT_FILE,
+    get_location_metadata_path,
+    get_location_raw_path,
     validate_weather,
 )
+from data.locations import LOCATION_REGISTRY, get_location
 from ml.config import (
     COOLING_BALANCE_TEMP_C,
     HEATING_BALANCE_TEMP_C,
@@ -26,6 +30,14 @@ PROCESSED_FILE = (
 
 PROCESSED_METADATA_FILE = (
     METADATA_DIR / "processed_weather_metadata.json"
+)
+
+MULTILOCATION_PROCESSED_FILE = (
+    PROCESSED_DATA_DIR / "multilocation_weather_features.csv"
+)
+
+MULTILOCATION_PROCESSED_METADATA_FILE = (
+    METADATA_DIR / "processed_multilocation_weather_metadata.json"
 )
 
 REQUIRED_COLUMNS = [
@@ -187,7 +199,10 @@ def validate_processed_data(
     if df.isna().any().any():
         raise ValueError("Missing processed feature values")
 
-    if df["timestamp"].duplicated().any():
+    if "location_id" in df.columns:
+        if df.duplicated(subset=["location_id", "timestamp"]).any():
+            raise ValueError("Duplicate (location_id, timestamp) pairs detected")
+    elif df["timestamp"].duplicated().any():
         raise ValueError("Duplicate processed timestamps")
 
     numeric = df.select_dtypes(include="number")
@@ -331,6 +346,107 @@ def print_summary(df: pd.DataFrame) -> None:
     print("=" * 55)
 
 
+def prepare_multilocation_weather(
+    location_ids: list[str] | None = None,
+) -> tuple[pd.DataFrame, dict]:
+    """Preprocess and validate all acquired regional weather datasets."""
+    specs = (
+        [get_location(loc_id) for loc_id in location_ids]
+        if location_ids
+        else list(LOCATION_REGISTRY.values())
+    )
+
+    frames: list[pd.DataFrame] = []
+    per_location_meta: dict[str, dict] = {}
+    expected_total = 0
+
+    for spec in specs:
+        raw_path = get_location_raw_path(spec)
+        meta_path = get_location_metadata_path(spec)
+        if not (raw_path.exists() and meta_path.exists()):
+            raise FileNotFoundError(
+                f"Missing raw weather or metadata for {spec.location_id}. "
+                "Run python -m data.download_weather first."
+            )
+
+        src_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        actual_sha = hashlib.sha256(raw_path.read_bytes()).hexdigest()
+        if actual_sha != src_meta["sha256"]:
+            raise ValueError(f"Raw dataset checksum mismatch for {spec.location_id}")
+
+        loc_df = pd.read_csv(raw_path)
+        if list(loc_df.columns) != REQUIRED_COLUMNS:
+            raise ValueError(f"Unexpected weather columns for {spec.location_id}")
+
+        loc_df["timestamp"] = pd.to_datetime(
+            loc_df["timestamp"], errors="raise", utc=True
+        ).dt.tz_convert(TIMEZONE)
+        for col in ["temperature_c", "humidity_pct"]:
+            loc_df[col] = pd.to_numeric(loc_df[col], errors="raise")
+
+        validate_weather(loc_df)
+        loc_df = add_temporal_features(loc_df)
+        loc_df = add_weather_features(loc_df)
+        loc_df = add_cyclical_features(loc_df)
+
+        ret_coords = src_meta.get("returned_coordinates", {})
+        loc_df["location_id"] = spec.location_id
+        loc_df["climate_zone"] = spec.climate_zone
+        loc_df["latitude"] = float(ret_coords.get("latitude") or spec.latitude)
+        loc_df["longitude"] = float(ret_coords.get("longitude") or spec.longitude)
+        loc_df["elevation_m"] = float(
+            src_meta.get("elevation_m")
+            if src_meta.get("elevation_m") is not None
+            else spec.default_elevation_m
+        )
+
+        expected_total += int(src_meta["records"])
+        per_location_meta[spec.location_id] = {
+            "source_sha256": src_meta["sha256"],
+            "records": len(loc_df),
+            "temp_min_c": round(float(loc_df["temperature_c"].min()), 2),
+            "temp_mean_c": round(float(loc_df["temperature_c"].mean()), 2),
+            "temp_max_c": round(float(loc_df["temperature_c"].max()), 2),
+            "humidity_mean_pct": round(float(loc_df["humidity_pct"].mean()), 2),
+            "elevation_m": float(loc_df["elevation_m"].iloc[0]),
+        }
+        frames.append(loc_df)
+
+    combined = pd.concat(frames, ignore_index=True)
+    validate_processed_data(combined, expected_records=expected_total)
+
+    PROCESSED_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    METADATA_DIR.mkdir(parents=True, exist_ok=True)
+    combined.to_csv(MULTILOCATION_PROCESSED_FILE, index=False)
+    combined_sha = hashlib.sha256(
+        MULTILOCATION_PROCESSED_FILE.read_bytes()
+    ).hexdigest()
+
+    metadata = {
+        "dataset_name": "FrostGrid Multi-Location Processed Weather 2023-2025",
+        "data_type": "multilocation_weather_features",
+        "locations": list(per_location_meta.keys()),
+        "location_count": len(per_location_meta),
+        "records": len(combined),
+        "feature_count": len(combined.columns),
+        "columns": list(combined.columns),
+        "processed_sha256": combined_sha,
+        "timezone": TIMEZONE,
+        "heating_balance_temp_c": HEATING_BALANCE_TEMP_C,
+        "cooling_balance_temp_c": COOLING_BALANCE_TEMP_C,
+        "per_location": per_location_meta,
+        "processed_at_utc": datetime.now(UTC).isoformat(),
+        "validation_status": "passed",
+        "energy_measurements_included": False,
+    }
+    MULTILOCATION_PROCESSED_METADATA_FILE.write_text(
+        json.dumps(metadata, indent=4), encoding="utf-8"
+    )
+    print(f"Multi-location processed dataset saved: {MULTILOCATION_PROCESSED_FILE}")
+    print(f"Multi-location metadata saved: {MULTILOCATION_PROCESSED_METADATA_FILE}")
+    return combined, metadata
+
+
 def main() -> None:
     """Execute the weather preprocessing pipeline."""
 
@@ -349,6 +465,12 @@ def main() -> None:
 
     save_processed_data(df, source_metadata)
     print_summary(df)
+
+    if MULTILOCATION_METADATA_FILE.exists():
+        manifest = json.loads(MULTILOCATION_METADATA_FILE.read_text(encoding="utf-8"))
+        acquired = manifest.get("acquired_locations", [])
+        if len(acquired) > 1:
+            prepare_multilocation_weather(location_ids=acquired)
 
 
 if __name__ == "__main__":

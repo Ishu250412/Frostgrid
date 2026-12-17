@@ -72,3 +72,17 @@ Evaluated across `654` rolling 24-hour origins (`15,696` slot predictions, strid
 3. **Extrapolation Beyond Training Extremes:** Tree-based `RandomForestRegressor` cannot extrapolate beyond the maximum leaf values observed during training; unprecedented cold waves outside historical Jaipur extremes (or abrupt temperature drops following mild history) underpredict peak load (`baseline_overload` and `cold_wave` scenarios underpredict by ~`10–16 kW` relative to ground-truth peak when `val_calib` contains only Apr–Jul non-winter residuals).
 4. **High-Demand Negative Bias:** On peak hours (>= 90th percentile), RF exhibits `-1.1831 kW` high-demand bias and `1.6662 kW` mean underprediction before adding the `+2.6766 kW` uncertainty margin.
 5. **Default Humidity Assumption (`50.0%`):** When `humidity_pct` is omitted in `future_weather`, inference substitutes `50.0%`; on dry Jaipur summer peaks (`14%–38%` RH), this shifts predictions by up to `1.487 kW` (`0.453 kW` mean).
+
+## Multi-Region Model Extension (`1.0.0-multiregion`)
+
+- **Model Artifact:** `ml/artifacts/multiregion_rf_model.joblib` (**13.378 MB**, `14,028,225 bytes`, `27` features adding `latitude`, `longitude`, `elevation_m`, trained on `109,464` grouped supervised rows across 6 cities in `54.322 s`, `261.54 ms` 24h inference latency).
+- **Per-City 24h Test MAE & Regional Coverage (`47,088` total test slots, `2025-07-20` to `2025-12-31`):**
+  - `jaipur`: `1.1927 kW` (Regional margin `+2.445 kW`, cov `95.96%` vs Jaipur-only `1.2409 kW`)
+  - `new_delhi`: `1.3029 kW` (`+3.6065 kW`, cov `97.76%`)
+  - `shimla`: `1.2774 kW` (`+2.7004 kW`, cov `96.52%`)
+  - `srinagar`: `1.5292 kW` (`+2.9747 kW`, cov `94.36%`)
+  - `mumbai`: `1.2773 kW` (`+3.0597 kW`, cov `96.23%`)
+  - `bengaluru`: `1.0146 kW` (`+1.9866 kW`, cov `95.64%`)
+- **Unseen-Location Generalisation (Leave-One-City-Out holding out `shimla`):** LOCO-RF MAE `1.4920 kW`, RMSE `2.0342 kW`, empirical coverage `95.31%` (with 5-city fallback margin `+2.8933 kW`) vs Seasonal Naive `2.6476 kW`.
+- **Chronological Test Summer Note:** Test split (`2025-07-20..2025-12-31`) has `0` March–June rows; warm-weather cooling (`cooling_degree > 0`, `19,392` slots) achieves `1.2931 kW` MAE vs Seasonal Naive `2.1798 kW`. Overload (`> 60 kW`, `1,181` slots) achieves `1.6831 kW` MAE vs Seasonal Naive `6.0301 kW`.
+- **Coverage Disclaimer:** Empirical regional and global fallback margins do **not** guarantee coverage on unseen locations or novel climate/load regimes.

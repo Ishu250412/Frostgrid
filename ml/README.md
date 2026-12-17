@@ -103,9 +103,14 @@ python -m pytest ml/tests --cov=ml --cov=simulation --cov=data --cov-report=term
 
 ## Artifact Footprint & Runtime
 
-- Model artifact (`ml/artifacts/baseline_rf_model.joblib`): **6.419 MB** (`6,731,257 bytes`)
-- Training duration: ~13.6 s on local CPU (18,244 supervised rows)
-- Single 24-hour recursive inference: sub-second latency, suitable for stateless API workers or containerised services.
+- Jaipur baseline model (`ml/artifacts/baseline_rf_model.joblib`): **6.419 MB** (`6,731,257 bytes`), training ~13.6 s
+- Multi-region 6-city model (`ml/artifacts/multiregion_rf_model.joblib`): **13.378 MB** (`14,028,225 bytes`), training `54.322 s` (`109,464` supervised rows), single 24h inference `261.54 ms`, tracemalloc peak `223.58 MB`
+
+## Multi-Region Performance Summary (6 Cities, 47,088 Test Slots)
+
+- **Overall Multi-Region RF:** MAE **`1.2657 kW`**, RMSE **`1.7730 kW`**, WAPE **`0.0550`**, Regional Coverage **`96.08%`** (vs. Seasonal Naive MAE `2.3402 kW`)
+- **Jaipur Comparison (7,848 Test Slots):** Multi-Region RF MAE **`1.1927 kW`** vs. Jaipur-Only RF **`1.2409 kW`** vs. Seasonal Naive `2.0905 kW`
+- **Unseen-Location Evaluation (`shimla` held out from training & calibration):** LOCO-RF MAE **`1.4920 kW`**, Coverage **`95.31%`** (vs. Seasonal Naive MAE `2.6476 kW`)
 
 ## Related Documentation
 

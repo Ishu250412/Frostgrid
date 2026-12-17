@@ -85,11 +85,11 @@
         "dataset_sha256": "4a877769d749e514730f5aff425ee8d6b02e7b3c6d15c8e0675045f304857db5",
         "source_weather_sha256": "d074d8b72ffdfdc90e3aaf2189fed258a0261ed209eb8c3e90a17a8713db4243"
     },
-    "training_duration_seconds": 13.648,
+    "training_duration_seconds": 9.851,
     "artifact_path": "ml/artifacts/baseline_rf_model.joblib",
     "artifact_size_bytes": 6731257,
     "artifact_size_mb": 6.419,
-    "trained_at_utc": "2026-12-17T07:23:33.332829+00:00",
+    "trained_at_utc": "2026-12-17T07:46:46.635127+00:00",
     "library_versions": {
         "python": "3.12.6",
         "numpy": "2.5.5",

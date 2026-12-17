@@ -19,17 +19,24 @@ from ml.config import (
 )
 from ml.features import (
     FEATURE_COLUMNS,
+    MULTIREGION_FEATURE_COLUMNS,
     build_weather_calendar_features,
     recursive_forecast_batch,
 )
 from ml.train import (
     MODEL_ARTIFACT_PATH,
     MODEL_METADATA_PATH,
+    MULTIREGION_MODEL_ARTIFACT_PATH,
+    MULTIREGION_MODEL_METADATA_PATH,
     compute_chronological_splits,
+    load_verified_multiregion_data,
     load_verified_simulation_data,
 )
 
 CALIBRATION_ARTIFACT_PATH = ARTIFACT_DIR / "uncertainty_calibration.json"
+MULTIREGION_CALIBRATION_ARTIFACT_PATH = (
+    ARTIFACT_DIR / "multiregion_uncertainty_calibration.json"
+)
 
 
 def calibrate_one_sided_margin(
@@ -214,21 +221,194 @@ def calibrate_and_save(
     return payload
 
 
+def resolve_calibration_margin(
+    calib_payload: dict[str, Any],
+    source: str,
+    location_id: str | None = None,
+) -> tuple[float, str]:
+    """Resolve regional uncertainty margin or explicit global fallback margin.
+
+    Returns:
+        Tuple of ``(margin_kw, scope)`` where scope is ``"regional"`` or
+        ``"global_fallback"``.
+    """
+    if source not in ("ml", "seasonal_naive"):
+        raise ValueError(f"Unsupported calibration source '{source}'")
+
+    regional = calib_payload.get("regional_margins_kw", {})
+    if location_id and isinstance(regional, dict) and location_id in regional:
+        loc_entry = regional[location_id]
+        if source in loc_entry:
+            return float(loc_entry[source]), "regional"
+
+    fallback_map = calib_payload.get("conservative_fallback_margins_kw")
+    if isinstance(fallback_map, dict) and source in fallback_map:
+        return float(fallback_map[source]), "global_fallback"
+
+    return float(calib_payload["margins_kw"][source]), "global_fallback"
+
+
+def calibrate_multiregion_and_save(
+    artifact_dir: Path = ARTIFACT_DIR,
+    quantile: float = UNCERTAINTY_QUANTILE,
+    stride_hours: int = 12,
+) -> dict[str, Any]:
+    """Calibrate global, regional, and fallback 95th-percentile uncertainty margins."""
+    model_path = artifact_dir / MULTIREGION_MODEL_ARTIFACT_PATH.name
+    metadata_path = artifact_dir / MULTIREGION_MODEL_METADATA_PATH.name
+    if not model_path.exists():
+        raise FileNotFoundError(
+            f"Multi-region model artifact missing at {model_path}. "
+            "Run `python -m ml.train` first."
+        )
+
+    model = joblib.load(model_path)
+    feature_columns = tuple(MULTIREGION_FEATURE_COLUMNS)
+    model_version = f"{MODEL_VERSION}-multiregion"
+    if metadata_path.exists():
+        meta = json.loads(metadata_path.read_text(encoding="utf-8"))
+        feature_columns = tuple(meta.get("feature_columns", MULTIREGION_FEATURE_COLUMNS))
+        model_version = str(meta.get("model_version", model_version))
+
+    df, sim_metadata = load_verified_multiregion_data()
+
+    all_y_true: list[np.ndarray] = []
+    all_rf_preds: list[np.ndarray] = []
+    all_naive_preds: list[np.ndarray] = []
+
+    regional_margins: dict[str, dict[str, float]] = {}
+    regional_calib_coverage: dict[str, dict[str, float]] = {}
+    total_origins = 0
+
+    for loc_id, grp in df.groupby("location_id", sort=False):
+        ordered = grp.sort_values("timestamp").reset_index(drop=True)
+        splits = compute_chronological_splits(len(ordered))
+        wx_cal = build_weather_calendar_features(ordered)
+        baseline_arr = ordered["actual_baseline_kw"].to_numpy(dtype=float)
+
+        calib_origins = np.arange(
+            splits.val_select_end,
+            splits.val_end - HORIZON_HOURS + 1,
+            stride_hours,
+            dtype=int,
+        )
+        y_true = np.array(
+            [baseline_arr[t0 : t0 + HORIZON_HOURS] for t0 in calib_origins],
+            dtype=float,
+        )
+        rf_preds = recursive_forecast_batch(
+            model=model,
+            weather_calendar_df=wx_cal,
+            baseline_series=baseline_arr,
+            origin_indices=calib_origins,
+            horizon_hours=HORIZON_HOURS,
+            feature_columns=feature_columns,
+        )
+        naive_preds = seasonal_naive_batch(
+            baseline_series=baseline_arr,
+            origin_indices=calib_origins,
+            horizon_hours=HORIZON_HOURS,
+        )
+
+        r_ml = calibrate_one_sided_margin(y_true, rf_preds, quantile=quantile)
+        r_nv = calibrate_one_sided_margin(y_true, naive_preds, quantile=quantile)
+        regional_margins[str(loc_id)] = {"ml": r_ml, "seasonal_naive": r_nv}
+        regional_calib_coverage[str(loc_id)] = {
+            "ml": round(empirical_upper_coverage(y_true, rf_preds, r_ml), 4),
+            "seasonal_naive": round(empirical_upper_coverage(y_true, naive_preds, r_nv), 4),
+        }
+
+        all_y_true.append(y_true)
+        all_rf_preds.append(rf_preds)
+        all_naive_preds.append(naive_preds)
+        total_origins += len(calib_origins)
+
+    pooled_true = np.concatenate(all_y_true, axis=0)
+    pooled_rf = np.concatenate(all_rf_preds, axis=0)
+    pooled_naive = np.concatenate(all_naive_preds, axis=0)
+
+    global_ml = calibrate_one_sided_margin(pooled_true, pooled_rf, quantile=quantile)
+    global_naive = calibrate_one_sided_margin(pooled_true, pooled_naive, quantile=quantile)
+
+    conservative_ml = max(
+        global_ml, max(v["ml"] for v in regional_margins.values())
+    )
+    conservative_naive = max(
+        global_naive, max(v["seasonal_naive"] for v in regional_margins.values())
+    )
+
+    payload: dict[str, Any] = {
+        "schema_version": "1.0",
+        "model_version": model_version,
+        "quantile": quantile,
+        "margins_kw": {
+            "ml": global_ml,
+            "seasonal_naive": global_naive,
+        },
+        "global_margins_kw": {
+            "ml": global_ml,
+            "seasonal_naive": global_naive,
+        },
+        "conservative_fallback_margins_kw": {
+            "ml": round(conservative_ml, 4),
+            "seasonal_naive": round(conservative_naive, 4),
+        },
+        "regional_margins_kw": regional_margins,
+        "calibration_coverage": {
+            "global": {
+                "ml": round(empirical_upper_coverage(pooled_true, pooled_rf, global_ml), 4),
+                "seasonal_naive": round(
+                    empirical_upper_coverage(pooled_true, pooled_naive, global_naive), 4
+                ),
+            },
+            "regional": regional_calib_coverage,
+        },
+        "fallback_policy": (
+            "Known facilities resolve regional margins when calibrated; unseen or "
+            "unknown facilities fall back to conservative_fallback_margins_kw "
+            "(max across global and calibrated regional margins). Coverage is empirical "
+            "and is not guaranteed for unseen locations."
+        ),
+        "calibration_period": {
+            "origin_count_total": total_origins,
+            "slot_sample_count_total": int(pooled_true.size),
+            "stride_hours": stride_hours,
+        },
+        "dataset_sha256": sim_metadata["dataset_sha256"],
+        "calibrated_at_utc": datetime.now(UTC).isoformat(),
+    }
+
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    out_path = artifact_dir / MULTIREGION_CALIBRATION_ARTIFACT_PATH.name
+    out_path.write_text(json.dumps(payload, indent=4), encoding="utf-8")
+    return payload
+
+
 def main() -> None:
-    """CLI entry point for uncertainty calibration."""
+    """CLI entry point for single-city and multi-region uncertainty calibration."""
     payload = calibrate_and_save()
     print("=" * 60)
-    print("FROSTGRID UNCERTAINTY CALIBRATION SUMMARY")
+    print("FROSTGRID UNCERTAINTY CALIBRATION SUMMARY (JAIPUR)")
     print("=" * 60)
     print(f"Target quantile:          {payload['quantile']}")
-    print(f"Calibration origins:      {payload['calibration_period']['origin_count']}")
-    print(f"Calibration slot samples: {payload['calibration_period']['slot_sample_count']}")
     print(f"ML margin (kW):           {payload['margins_kw']['ml']} "
           f"(calib coverage={payload['calibration_coverage']['ml']:.4f})")
     print(f"Seasonal Naive margin:    {payload['margins_kw']['seasonal_naive']} "
           f"(calib coverage={payload['calibration_coverage']['seasonal_naive']:.4f})")
     print(f"Saved calibration:        {CALIBRATION_ARTIFACT_PATH}")
     print("=" * 60)
+
+    if (ARTIFACT_DIR / MULTIREGION_MODEL_ARTIFACT_PATH.name).exists():
+        m_payload = calibrate_multiregion_and_save()
+        print("\n" + "=" * 60)
+        print("FROSTGRID MULTI-REGION UNCERTAINTY CALIBRATION")
+        print("=" * 60)
+        print(f"Global margins (kW):      {m_payload['global_margins_kw']}")
+        print(f"Conservative fallback:    {m_payload['conservative_fallback_margins_kw']}")
+        for loc_id, reg in m_payload["regional_margins_kw"].items():
+            print(f"  {loc_id:12s} | ml=+{reg['ml']:.3f} kW | naive=+{reg['seasonal_naive']:.3f} kW")
+        print(f"Saved calibration:        {MULTIREGION_CALIBRATION_ARTIFACT_PATH}")
+        print("=" * 60)
 
 
 if __name__ == "__main__":

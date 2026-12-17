@@ -6,6 +6,7 @@ import hashlib
 import json
 import platform
 import time
+import tracemalloc
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
+import psutil
 import sklearn
 from sklearn.ensemble import RandomForestRegressor
 
@@ -30,14 +32,24 @@ from ml.config import (
 )
 from ml.features import (
     FEATURE_COLUMNS,
+    MULTIREGION_FEATURE_COLUMNS,
+    build_multiregion_training_features,
     build_training_features,
     build_weather_calendar_features,
     recursive_forecast_batch,
+    recursive_forecast_horizon,
 )
-from simulation.config import HOSTEL_SIMULATION_FILE, HOSTEL_SIMULATION_METADATA_FILE
+from simulation.config import (
+    HOSTEL_SIMULATION_FILE,
+    HOSTEL_SIMULATION_METADATA_FILE,
+    MULTILOCATION_SIMULATION_FILE,
+    MULTILOCATION_SIMULATION_METADATA_FILE,
+)
 
 MODEL_ARTIFACT_PATH = ARTIFACT_DIR / "baseline_rf_model.joblib"
 MODEL_METADATA_PATH = ARTIFACT_DIR / "model_metadata.json"
+MULTIREGION_MODEL_ARTIFACT_PATH = ARTIFACT_DIR / "multiregion_rf_model.joblib"
+MULTIREGION_MODEL_METADATA_PATH = ARTIFACT_DIR / "multiregion_model_metadata.json"
 
 
 @dataclass(frozen=True)
@@ -255,11 +267,204 @@ def train_and_save_model(
     return model, metadata
 
 
+def load_verified_multiregion_data() -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Load the 6-city synthetic hostel dataset and verify its SHA-256 provenance."""
+    if not MULTILOCATION_SIMULATION_FILE.exists():
+        raise FileNotFoundError(
+            "Multi-region hostel dataset missing. Run `python -m simulation.generator` first."
+        )
+    if not MULTILOCATION_SIMULATION_METADATA_FILE.exists():
+        raise FileNotFoundError("Multi-region simulation metadata missing.")
+
+    metadata = json.loads(
+        MULTILOCATION_SIMULATION_METADATA_FILE.read_text(encoding="utf-8")
+    )
+    actual_sha = hashlib.sha256(
+        MULTILOCATION_SIMULATION_FILE.read_bytes()
+    ).hexdigest()
+    if actual_sha != metadata["dataset_sha256"]:
+        raise ValueError("Multi-region hostel dataset checksum mismatch")
+
+    df = pd.read_csv(MULTILOCATION_SIMULATION_FILE)
+    df["timestamp"] = pd.to_datetime(
+        df["timestamp"], errors="raise", utc=True
+    ).dt.tz_convert(TIMEZONE)
+    return df, metadata
+
+
+def train_multiregion_model(
+    artifact_dir: Path = ARTIFACT_DIR,
+    random_seed: int = RANDOM_SEED,
+    exclude_locations: tuple[str, ...] = (),
+    save_artifacts: bool = True,
+) -> tuple[RandomForestRegressor, dict[str, Any]]:
+    """Train global multi-region RandomForestRegressor with per-city chronological splits."""
+    start_time = time.perf_counter()
+    tracemalloc.start()
+    proc = psutil.Process()
+    rss_before_mb = proc.memory_info().rss / (1024 * 1024)
+
+    df, sim_metadata = load_verified_multiregion_data()
+    if exclude_locations:
+        df = df[~df["location_id"].isin(exclude_locations)].reset_index(drop=True)
+
+    train_frames: list[pd.DataFrame] = []
+    val_sel_groups: list[tuple[str, pd.DataFrame, np.ndarray, np.ndarray]] = []
+    split_summary: dict[str, Any] = {}
+
+    for loc_id, grp in df.groupby("location_id", sort=False):
+        ordered = grp.sort_values("timestamp").reset_index(drop=True)
+        splits = compute_chronological_splits(len(ordered))
+        train_frames.append(ordered.iloc[: splits.train_end])
+
+        wx_cal = build_weather_calendar_features(ordered)
+        baseline_arr = ordered["actual_baseline_kw"].to_numpy(dtype=float)
+        origins = np.arange(
+            splits.train_end,
+            splits.val_select_end - HORIZON_HOURS + 1,
+            24,
+            dtype=int,
+        )
+        val_sel_groups.append((str(loc_id), wx_cal, baseline_arr, origins))
+        split_summary[str(loc_id)] = {
+            "total_rows": splits.total_rows,
+            "train_end": str(ordered.loc[splits.train_end - 1, "timestamp"]),
+            "val_select_end": str(ordered.loc[splits.val_select_end - 1, "timestamp"]),
+            "val_end": str(ordered.loc[splits.val_end - 1, "timestamp"]),
+            "test_end": str(ordered.loc[splits.total_rows - 1, "timestamp"]),
+        }
+
+    train_combined = pd.concat(train_frames, ignore_index=True)
+    x_train, y_train, _, _ = build_multiregion_training_features(
+        train_combined,
+        group_col="location_id",
+        feature_columns=MULTIREGION_FEATURE_COLUMNS,
+    )
+
+    candidates: list[dict[str, Any]] = [
+        {"n_estimators": 60, "max_depth": 12, "min_samples_leaf": 5, "max_features": 0.7},
+        {"n_estimators": 60, "max_depth": 14, "min_samples_leaf": 4, "max_features": 0.7},
+    ]
+
+    best_params = candidates[0]
+    best_mae = float("inf")
+    candidate_results: list[dict[str, Any]] = []
+
+    for params in candidates:
+        cand_model = RandomForestRegressor(
+            random_state=random_seed,
+            n_jobs=-1,
+            **params,
+        )
+        cand_model.fit(x_train, y_train)
+        abs_errs: list[np.ndarray] = []
+        for _, wx_cal, baseline_arr, origins in val_sel_groups:
+            y_true = np.array(
+                [baseline_arr[t0 : t0 + HORIZON_HOURS] for t0 in origins],
+                dtype=float,
+            )
+            preds = recursive_forecast_batch(
+                model=cand_model,
+                weather_calendar_df=wx_cal,
+                baseline_series=baseline_arr,
+                origin_indices=origins,
+                horizon_hours=HORIZON_HOURS,
+                feature_columns=MULTIREGION_FEATURE_COLUMNS,
+            )
+            abs_errs.append(np.abs(y_true - preds).ravel())
+        mae = float(np.mean(np.concatenate(abs_errs)))
+        candidate_results.append({"params": params, "val_select_24h_mae_kw": round(mae, 4)})
+        if mae < best_mae:
+            best_mae = mae
+            best_params = params
+
+    model = RandomForestRegressor(
+        random_state=random_seed,
+        n_jobs=-1,
+        **best_params,
+    )
+    model.fit(x_train, y_train)
+    model.set_params(n_jobs=1)
+    duration_sec = round(time.perf_counter() - start_time, 3)
+    _, peak_traced_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    rss_after_mb = proc.memory_info().rss / (1024 * 1024)
+
+    # Measure single 24h recursive inference latency
+    _, sample_wx, sample_base, sample_origins = val_sel_groups[0]
+    t0 = int(sample_origins[0])
+    lat_start = time.perf_counter()
+    recursive_forecast_horizon(
+        model=model,
+        history_baseline_kw=sample_base[t0 - HISTORY_HOURS : t0],
+        future_weather_df=sample_wx.iloc[t0 : t0 + HORIZON_HOURS],
+        horizon_hours=HORIZON_HOURS,
+        feature_columns=MULTIREGION_FEATURE_COLUMNS,
+    )
+    inference_latency_ms = round((time.perf_counter() - lat_start) * 1000.0, 2)
+
+    artifact_size_bytes = 0
+    if save_artifacts:
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        model_path = artifact_dir / MULTIREGION_MODEL_ARTIFACT_PATH.name
+        metadata_path = artifact_dir / MULTIREGION_MODEL_METADATA_PATH.name
+        joblib.dump(model, model_path, compress=3)
+        artifact_size_bytes = model_path.stat().st_size
+    else:
+        model_path = artifact_dir / MULTIREGION_MODEL_ARTIFACT_PATH.name
+        metadata_path = artifact_dir / MULTIREGION_MODEL_METADATA_PATH.name
+
+    metadata: dict[str, Any] = {
+        "model_name": "FrostGridMultiRegionRandomForest",
+        "model_type": "RandomForestRegressor",
+        "model_version": f"{MODEL_VERSION}-multiregion",
+        "target_column": "actual_baseline_kw",
+        "feature_columns": list(MULTIREGION_FEATURE_COLUMNS),
+        "feature_count": len(MULTIREGION_FEATURE_COLUMNS),
+        "training_locations": list(split_summary.keys()),
+        "excluded_locations": list(exclude_locations),
+        "random_seed": random_seed,
+        "hyperparameters": best_params,
+        "validation_selection_candidates": candidate_results,
+        "train_supervised_rows": len(x_train),
+        "splits_per_location": split_summary,
+        "dataset_provenance": {
+            "dataset_name": sim_metadata["dataset_name"],
+            "is_synthetic": sim_metadata["is_synthetic"],
+            "dataset_sha256": sim_metadata["dataset_sha256"],
+            "source_weather_sha256": sim_metadata["source_weather_sha256"],
+        },
+        "training_duration_seconds": duration_sec,
+        "single_24h_inference_latency_ms": inference_latency_ms,
+        "memory_profile": {
+            "process_rss_before_mb": round(rss_before_mb, 2),
+            "process_rss_after_mb": round(rss_after_mb, 2),
+            "tracemalloc_peak_mb": round(peak_traced_bytes / (1024 * 1024), 2),
+        },
+        "artifact_path": str(model_path.relative_to(artifact_dir.parents[1])).replace("\\", "/"),
+        "artifact_size_bytes": artifact_size_bytes,
+        "artifact_size_mb": round(artifact_size_bytes / (1024 * 1024), 3),
+        "trained_at_utc": datetime.now(UTC).isoformat(),
+        "library_versions": {
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "pandas": pd.__version__,
+            "scikit_learn": sklearn.__version__,
+            "joblib": joblib.__version__,
+        },
+    }
+
+    if save_artifacts:
+        metadata_path.write_text(json.dumps(metadata, indent=4), encoding="utf-8")
+
+    return model, metadata
+
+
 def main() -> None:
-    """CLI entry point for training the baseline demand Random Forest."""
+    """CLI entry point for training baseline and multi-region Random Forest models."""
     _, metadata = train_and_save_model()
     print("=" * 60)
-    print("FROSTGRID MODEL TRAINING SUMMARY")
+    print("FROSTGRID MODEL TRAINING SUMMARY (JAIPUR BASELINE)")
     print("=" * 60)
     print(f"Model version:      {metadata['model_version']}")
     print(f"Selected params:    {metadata['hyperparameters']}")
@@ -267,8 +472,22 @@ def main() -> None:
     print(f"Training duration:  {metadata['training_duration_seconds']} s")
     print(f"Artifact size:      {metadata['artifact_size_mb']} MB ({metadata['artifact_size_bytes']:,} bytes)")
     print(f"Saved model:        {MODEL_ARTIFACT_PATH}")
-    print(f"Saved metadata:     {MODEL_METADATA_PATH}")
     print("=" * 60)
+
+    if MULTILOCATION_SIMULATION_FILE.exists():
+        _, m_meta = train_multiregion_model()
+        print("\n" + "=" * 60)
+        print("FROSTGRID MULTI-REGION MODEL TRAINING SUMMARY")
+        print("=" * 60)
+        print(f"Locations:          {m_meta['training_locations']}")
+        print(f"Selected params:    {m_meta['hyperparameters']}")
+        print(f"Supervised rows:    {m_meta['train_supervised_rows']:,}")
+        print(f"Training duration:  {m_meta['training_duration_seconds']} s")
+        print(f"24h infer latency:  {m_meta['single_24h_inference_latency_ms']} ms")
+        print(f"Tracemalloc peak:   {m_meta['memory_profile']['tracemalloc_peak_mb']} MB")
+        print(f"Artifact size:      {m_meta['artifact_size_mb']} MB ({m_meta['artifact_size_bytes']:,} bytes)")
+        print(f"Saved model:        {MULTIREGION_MODEL_ARTIFACT_PATH}")
+        print("=" * 60)
 
 
 if __name__ == "__main__":

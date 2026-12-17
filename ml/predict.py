@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 from pydantic import ValidationError
 
+from data.locations import LOCATION_REGISTRY, resolve_facility_location
 from ml.baseline import forecast_seasonal_naive
 from ml.config import (
     ARTIFACT_DIR,
@@ -22,7 +23,11 @@ from ml.config import (
     SCHEMA_VERSION,
     SEASONAL_PERIOD_HOURS,
 )
-from ml.features import FEATURE_COLUMNS, recursive_forecast_horizon
+from ml.features import (
+    FEATURE_COLUMNS,
+    MULTIREGION_FEATURE_COLUMNS,
+    recursive_forecast_horizon,
+)
 from ml.schemas import (
     ForecastError,
     ForecastErrorCode,
@@ -31,8 +36,18 @@ from ml.schemas import (
     ForecastSlot,
     ForecastSource,
 )
-from ml.train import MODEL_ARTIFACT_PATH, MODEL_METADATA_PATH
-from ml.uncertainty import CALIBRATION_ARTIFACT_PATH, load_uncertainty_calibration
+from ml.train import (
+    MODEL_ARTIFACT_PATH,
+    MODEL_METADATA_PATH,
+    MULTIREGION_MODEL_ARTIFACT_PATH,
+    MULTIREGION_MODEL_METADATA_PATH,
+)
+from ml.uncertainty import (
+    CALIBRATION_ARTIFACT_PATH,
+    MULTIREGION_CALIBRATION_ARTIFACT_PATH,
+    load_uncertainty_calibration,
+    resolve_calibration_margin,
+)
 
 
 def _validate_timezone(tz_name: str) -> ZoneInfo:
@@ -178,24 +193,65 @@ def _prepare_future_weather(
     return wx_df
 
 
+def _default_unknown_location_metadata() -> dict[str, float]:
+    """Median geographic coordinates across known locations for unseen facilities."""
+    lats = [loc.latitude for loc in LOCATION_REGISTRY.values()]
+    lons = [loc.longitude for loc in LOCATION_REGISTRY.values()]
+    elevs = [loc.default_elevation_m for loc in LOCATION_REGISTRY.values()]
+    return {
+        "latitude": float(np.median(lats)),
+        "longitude": float(np.median(lons)),
+        "elevation_m": float(np.median(elevs)),
+    }
+
+
+def _load_calibration_bundle(
+    artifact_dir: Path,
+) -> tuple[dict[str, Any], bool]:
+    """Load multi-region calibration if present, else fall back to Jaipur calibration."""
+    mr_calib_path = artifact_dir / MULTIREGION_CALIBRATION_ARTIFACT_PATH.name
+    sc_calib_path = artifact_dir / CALIBRATION_ARTIFACT_PATH.name
+
+    if mr_calib_path.exists():
+        return load_uncertainty_calibration(mr_calib_path), True
+    if sc_calib_path.exists():
+        return load_uncertainty_calibration(sc_calib_path), False
+    raise FileNotFoundError(
+        f"No uncertainty calibration artifact found in {artifact_dir}"
+    )
+
+
 def _load_model_and_metadata(
     artifact_dir: Path,
+    prefer_multiregion: bool = True,
 ) -> tuple[Any, str, tuple[str, ...]]:
-    """Load trained Random Forest artifact and metadata."""
-    model_path = artifact_dir / MODEL_ARTIFACT_PATH.name
-    metadata_path = artifact_dir / MODEL_METADATA_PATH.name
+    """Load validated multi-region or single-city Random Forest artifact."""
+    mr_model_path = artifact_dir / MULTIREGION_MODEL_ARTIFACT_PATH.name
+    mr_meta_path = artifact_dir / MULTIREGION_MODEL_METADATA_PATH.name
+    sc_model_path = artifact_dir / MODEL_ARTIFACT_PATH.name
+    sc_meta_path = artifact_dir / MODEL_METADATA_PATH.name
 
-    if not model_path.exists():
-        raise FileNotFoundError(f"Model artifact not found at {model_path}")
+    if prefer_multiregion and mr_model_path.exists():
+        model_path = mr_model_path
+        metadata_path = mr_meta_path
+        default_features: tuple[str, ...] = MULTIREGION_FEATURE_COLUMNS
+        default_version = f"{MODEL_VERSION}-multiregion"
+    elif sc_model_path.exists():
+        model_path = sc_model_path
+        metadata_path = sc_meta_path
+        default_features = FEATURE_COLUMNS
+        default_version = MODEL_VERSION
+    else:
+        raise FileNotFoundError(f"Model artifact not found in {artifact_dir}")
 
     model = joblib.load(model_path)
-    model_version = MODEL_VERSION
-    feature_columns = tuple(FEATURE_COLUMNS)
+    model_version = default_version
+    feature_columns = default_features
 
     if metadata_path.exists():
         meta = json.loads(metadata_path.read_text(encoding="utf-8"))
-        model_version = str(meta.get("model_version", MODEL_VERSION))
-        feature_columns = tuple(meta.get("feature_columns", FEATURE_COLUMNS))
+        model_version = str(meta.get("model_version", default_version))
+        feature_columns = tuple(meta.get("feature_columns", default_features))
 
     return model, model_version, feature_columns
 
@@ -240,18 +296,31 @@ def generate_forecast(
     wx_df = _prepare_future_weather(req, tz)
 
     # Calibration is mandatory: never silently default to 0.0 uncertainty
-    calib_path = artifact_dir / CALIBRATION_ARTIFACT_PATH.name
     try:
-        calib = load_uncertainty_calibration(calib_path)
+        calib, has_multiregion_calib = _load_calibration_bundle(artifact_dir)
     except (FileNotFoundError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise ForecastError(
             ForecastErrorCode.CALIBRATION_UNAVAILABLE,
             f"Uncertainty calibration unavailable: {exc}",
-            {"calibration_path": str(calib_path)},
+            {"artifact_dir": str(artifact_dir)},
         ) from exc
 
-    ml_margin = float(calib["margins_kw"]["ml"])
-    naive_margin = float(calib["margins_kw"]["seasonal_naive"])
+    loc_spec = resolve_facility_location(req.facility_id)
+    location_id = loc_spec.location_id if loc_spec is not None else None
+    location_metadata = (
+        {
+            "latitude": loc_spec.latitude,
+            "longitude": loc_spec.longitude,
+            "elevation_m": loc_spec.default_elevation_m,
+        }
+        if loc_spec is not None
+        else _default_unknown_location_metadata()
+    )
+
+    ml_margin, _ = resolve_calibration_margin(calib, "ml", location_id=location_id)
+    naive_margin, _ = resolve_calibration_margin(
+        calib, "seasonal_naive", location_id=location_id
+    )
     model_version = str(calib.get("model_version", MODEL_VERSION))
 
     # Explicit mock mode (never silently entered)
@@ -266,7 +335,8 @@ def generate_forecast(
         if can_attempt_ml:
             try:
                 model, loaded_version, feature_columns = _load_model_and_metadata(
-                    artifact_dir
+                    artifact_dir,
+                    prefer_multiregion=has_multiregion_calib,
                 )
                 model_version = loaded_version
                 raw_preds = recursive_forecast_horizon(
@@ -275,6 +345,7 @@ def generate_forecast(
                     future_weather_df=wx_df,
                     horizon_hours=req.horizon_hours,
                     feature_columns=feature_columns,
+                    location_metadata=location_metadata,
                 )
                 preds = np.round(np.maximum(0.0, raw_preds), 3)
                 source = ForecastSource.ML

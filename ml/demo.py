@@ -73,6 +73,16 @@ def run_end_to_end_demo() -> None:
     print("\nSample flexible appliance requests for optimisation:")
     print(json.dumps(scenario.flexible_requests[:2], indent=2))
 
+    print("\n[Multi-Region Check] Generating forecasts across regional facilities:")
+    for fid in ("hostel-01", "hostel-shimla-01", "hostel-mumbai-01", "unknown-campus-99"):
+        reg_req = dict(request_payload, facility_id=fid)
+        reg_resp = generate_forecast(reg_req)
+        slot0 = reg_resp.forecast[0]
+        print(
+            f"  facility={fid:18s} | model={reg_resp.model_version} | "
+            f"slot0_base={slot0.baseline_kw:6.2f} kW | unc=+{slot0.uncertainty_kw:5.3f} kW"
+        )
+
 
 if __name__ == "__main__":
     run_end_to_end_demo()

@@ -61,9 +61,24 @@ python -m simulation.scenarios
 
 Outputs (excluded from Git via `data/.gitignore`):
 
-- `data/processed/hostel_demand_2023_2025.csv`
+- `data/processed/hostel_demand_2023_2025.csv` (26,304 Jaipur hours)
+- `data/processed/multilocation_hostel_demand_2023_2025.csv` (157,824 hours across 6 cities)
 - `data/processed/scenarios/*.json`
 
 Provenance metadata (tracked in Git):
 
 - `data/metadata/hostel_simulation_metadata.json`
+- `data/metadata/multilocation_hostel_simulation_metadata.json`
+
+## Multi-Region Simulation Assumptions (Synthetic)
+
+Regional variations are parameterized in `data/locations.py` (`LocationSpec`) using deterministic per-city seeds (`42 + seed_offset`) and synthetic scaling factors (not verified metered building consumption):
+
+| `location_id` | `facility_id` | Heating Scale | Cooling Scale | Occupancy Scale | Water Heater Months |
+|---|---|---:|---:|---:|---|
+| `jaipur` | `hostel-01` | 1.00 | 1.00 | 1.00 | Nov–Mar |
+| `new_delhi` | `hostel-delhi-01` | 1.05 | 1.08 | 1.05 | Nov–Mar |
+| `shimla` | `hostel-shimla-01` | 1.18 | 0.70 | 0.95 | Sep–Apr |
+| `srinagar` | `hostel-srinagar-01` | 1.22 | 0.75 | 0.95 | Oct–Apr |
+| `mumbai` | `hostel-mumbai-01` | 0.80 | 1.12 | 1.05 | Dec–Jan |
+| `bengaluru` | `hostel-bengaluru-01` | 0.85 | 0.85 | 1.02 | Nov–Feb |

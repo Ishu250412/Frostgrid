@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from data.locations import LocationSpec, get_location
 from simulation.config import (
     DEFAULT_FLEXIBLE_APPLIANCES,
     FlexibleApplianceSpec,
@@ -202,11 +204,14 @@ def simulate_hostel_demand(
     appliances: tuple[FlexibleApplianceSpec, ...] = DEFAULT_FLEXIBLE_APPLIANCES,
     seed: int | None = None,
     inject_spikes: bool = True,
+    location_spec: LocationSpec | None = None,
 ) -> pd.DataFrame:
     """Simulate hourly non-controllable baseline, flexible, and total demand.
 
     Enforces ``actual_total_kw = actual_baseline_kw + actual_flexible_kw`` without
     double-counting flexible appliances or clipping demand at facility capacity.
+    When ``location_spec`` is provided, applies documented synthetic regional
+    scaling and deterministic location-specific random seeding.
 
     Args:
         weather_df: Preprocessed weather dataframe with timestamp, temperature_c,
@@ -216,13 +221,33 @@ def simulate_hostel_demand(
         appliances: Flexible appliance specs for separate flexible demand generation.
         seed: Optional random seed overriding ``config.random_seed``.
         inject_spikes: Whether to include occasional unexpected demand events.
+        location_spec: Optional regional metadata for multi-region simulation.
 
     Returns:
         DataFrame containing weather columns, component breakdowns, and synthetic
         demand targets (``actual_baseline_kw``, ``actual_flexible_kw``,
         ``actual_total_kw``).
     """
-    cfg = config or HostelSimulationConfig()
+    base_cfg = config or HostelSimulationConfig()
+    if location_spec is not None:
+        cfg = replace(
+            base_cfg,
+            facility_id=location_spec.default_facility_id,
+            random_seed=base_cfg.random_seed + location_spec.seed_offset,
+            occupancy_peak_kw=base_cfg.occupancy_peak_kw * location_spec.occupancy_scale,
+            heating_kw_per_hdd=base_cfg.heating_kw_per_hdd * location_spec.heating_scale,
+            cooling_kw_per_cdd=base_cfg.cooling_kw_per_cdd * location_spec.cooling_scale,
+        )
+        regional_appliances = tuple(
+            replace(app, seasonal_active_months=location_spec.water_heater_months)
+            if "water-heater" in app.appliance_id
+            else app
+            for app in appliances
+        )
+    else:
+        cfg = base_cfg
+        regional_appliances = appliances
+
     effective_seed = cfg.random_seed if seed is None else seed
     rng = np.random.default_rng(effective_seed)
 
@@ -325,7 +350,7 @@ def simulate_hostel_demand(
         months=months,
         is_weekend=is_weekend,
         rng=rng,
-        appliances=appliances,
+        appliances=regional_appliances,
     )
 
     actual_total_kw = np.round(actual_baseline_kw + actual_flexible_kw, 3)
@@ -348,4 +373,35 @@ def simulate_hostel_demand(
     df["baseline_overload"] = df["actual_baseline_kw"] > cfg.capacity_kw
     df["total_overload"] = df["actual_total_kw"] > cfg.capacity_kw
 
+    if location_spec is not None:
+        df["location_id"] = location_spec.location_id
+        df["climate_zone"] = location_spec.climate_zone
+        if "latitude" not in df.columns:
+            df["latitude"] = location_spec.latitude
+        if "longitude" not in df.columns:
+            df["longitude"] = location_spec.longitude
+        if "elevation_m" not in df.columns:
+            df["elevation_m"] = location_spec.default_elevation_m
+
     return df
+
+
+def simulate_multiregion_hostel_demand(
+    weather_df: pd.DataFrame,
+    base_config: HostelSimulationConfig | None = None,
+) -> pd.DataFrame:
+    """Independently simulate synthetic hostel electricity demand for each location."""
+    if "location_id" not in weather_df.columns:
+        raise ValueError("Multi-region weather_df must contain 'location_id'")
+
+    frames: list[pd.DataFrame] = []
+    for loc_id, loc_weather in weather_df.groupby("location_id", sort=False):
+        spec = get_location(str(loc_id))
+        loc_sim = simulate_hostel_demand(
+            weather_df=loc_weather.sort_values("timestamp"),
+            config=base_config,
+            location_spec=spec,
+        )
+        frames.append(loc_sim)
+
+    return pd.concat(frames, ignore_index=True)

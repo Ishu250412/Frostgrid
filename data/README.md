@@ -44,8 +44,22 @@ python -m data.prepare_data
 
 Preprocessing outputs:
 
-- Processed features CSV: `data/processed/jaipur_weather_features.csv` (26,304 rows, 17 columns)
-- Provenance metadata: `data/metadata/processed_weather_metadata.json`
+- Jaipur features CSV: `data/processed/jaipur_weather_features.csv` (26,304 rows, 17 columns)
+- Multi-location features CSV: `data/processed/multilocation_weather_features.csv` (157,824 rows across 6 cities, 22 columns, adding `location_id`, `climate_zone`, `latitude`, `longitude`, `elevation_m`)
+- Provenance metadata: `data/metadata/processed_weather_metadata.json`, `data/metadata/multilocation_weather_metadata.json`, and `data/metadata/processed_multilocation_weather_metadata.json`
+
+### Supported Multi-Region Cities (2023-01-01 to 2025-12-31, 26,304 rows each)
+
+| `location_id` | City | Coordinates | Elevation (m) | Temp Range (°C) | Mean Humidity (%) |
+|---|---|---|---:|---|---:|
+| `jaipur` | Jaipur, Rajasthan | `26.9124, 75.7873` | 431.0 | 3.0 to 46.4 | 55.40 |
+| `new_delhi` | New Delhi, Delhi | `28.6139, 77.2090` | 214.0 | 3.3 to 46.1 | 61.66 |
+| `shimla` | Shimla, Himachal Pradesh | `31.1048, 77.1734` | 2195.0 | -7.6 to 29.6 | 67.45 |
+| `srinagar` | Srinagar, Jammu & Kashmir | `34.0837, 74.7973` | 1589.0 | -15.3 to 36.5 | 67.09 |
+| `mumbai` | Mumbai, Maharashtra | `19.0760, 72.8777` | 6.0 | 14.7 to 41.4 | 70.24 |
+| `bengaluru` | Bengaluru, Karnataka | `12.9716, 77.5946` | 910.0 | 11.9 to 39.4 | 68.84 |
+
+Uniqueness for multi-location datasets is validated on `(location_id, timestamp)` so identical timestamps across cities are preserved.
 
 ### Processed Weather Schema
 

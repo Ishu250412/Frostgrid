@@ -129,6 +129,24 @@ available_capacity_kw = slot.capacity_kw - safe_baseline_kw
 }
 ```
 
+## Facility Registry & Multi-Region Resolution
+
+`generate_forecast(request)` preserves the exact `1.0` request contract without mandatory new fields. It resolves `facility_id` via `data/locations.py` (`resolve_facility_location`):
+
+| `facility_id` | Location | Regional ML Margin (kW) | Calibration Scope |
+|---|---|---:|---|
+| `hostel-01` (preserved default) | Jaipur (`26.9124, 75.7873`) | `+2.445` | `regional` |
+| `hostel-delhi-01` | New Delhi (`28.6139, 77.2090`) | `+3.607` | `regional` |
+| `hostel-shimla-01` | Shimla (`31.1048, 77.1734`) | `+2.700` | `regional` |
+| `hostel-srinagar-01` | Srinagar (`34.0837, 74.7973`) | `+2.975` | `regional` |
+| `hostel-mumbai-01` | Mumbai (`19.0760, 72.8777`) | `+3.060` | `regional` |
+| `hostel-bengaluru-01` | Bengaluru (`12.9716, 77.5946`) | `+1.987` | `regional` |
+| Any unseen/unknown `facility_id` | Median registry coordinates | `+3.607` (`ml`) / `+6.444` (`seasonal_naive`) | `global_fallback` |
+
+### Proposed Future Contract Extension (Optional)
+
+If `backend/` and `contracts/` later support arbitrary new campuses not registered in `data/locations.py`, adding optional fields (`location_id: str | None = None`, `latitude: float | None = None`, `longitude: float | None = None`, `elevation_m: float | None = None`) on `ForecastRequest` is recommended so unseen facilities can pass exact site coordinates without requiring registry updates.
+
 ## AWS Deployment Considerations
 
 - **Stateless Packaging:** `baseline_rf_model.joblib` (`6.419 MB`), `model_metadata.json`, and `uncertainty_calibration.json` fit well within AWS Lambda container images, ECS tasks, or EC2 FastAPI workers.

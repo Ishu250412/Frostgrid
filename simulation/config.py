@@ -21,6 +21,12 @@ HOSTEL_SIMULATION_FILE = PROCESSED_DATA_DIR / "hostel_demand_2023_2025.csv"
 HOSTEL_SIMULATION_METADATA_FILE = (
     METADATA_DIR / "hostel_simulation_metadata.json"
 )
+MULTILOCATION_SIMULATION_FILE = (
+    PROCESSED_DATA_DIR / "multilocation_hostel_demand_2023_2025.csv"
+)
+MULTILOCATION_SIMULATION_METADATA_FILE = (
+    METADATA_DIR / "multilocation_hostel_simulation_metadata.json"
+)
 SCENARIOS_OUTPUT_DIR = PROCESSED_DATA_DIR / "scenarios"
 
 SIMULATION_DATA_NOTICE = (
