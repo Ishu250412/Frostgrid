@@ -34,7 +34,7 @@ At the time of implementation, `contracts/README.md` in this repository contains
   - **168 complete preceding hours** enable primary Random Forest (`ml`) inference
   - **24–167 complete preceding hours** automatically fall back to `seasonal_naive` (when `allow_fallback=True`)
   - **< 24 preceding hours** fail with `INSUFFICIENT_HISTORY`
-- `future_weather`: Optional list of 24 contiguous hourly `{timestamp, temperature_c, humidity_pct?}` starting at `forecast_start`. When `null`/omitted and `allow_fallback=True`, inference falls back to `seasonal_naive`.
+- `future_weather`: Optional list of 24 contiguous hourly `{timestamp, temperature_c, humidity_pct?}` starting at `forecast_start`. When `null`/omitted and `allow_fallback=True`, inference falls back to `seasonal_naive`. If `humidity_pct` is omitted (`null`) inside individual weather records, inference defaults it to `50.0%` (which can shift summer peak predictions by up to ~`1.5 kW` when actual humidity is low, e.g. `14%–38%`).
 - `allow_fallback`: Boolean (default `true`)
 - `is_mock`: Boolean (default `false`); must be `true` to emit `forecast_source="mock"`
 

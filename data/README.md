@@ -35,7 +35,7 @@ FrostGrid uses historical weather data and reproducible simulated hostel electri
 
 ## Weather Preprocessing Pipeline
 
-Run from the repository root (`D:\FrostGrid-Workspace\projects\Frostgrid`):
+Run from the repository root:
 
 ```bash
 python -m data.download_weather
@@ -82,10 +82,10 @@ Provenance and SHA-256 checksums for generated datasets are tracked in `data/met
 
 ## Attribution & Licensing
 
-Weather data provided by Open-Meteo.
+Weather data provided by [Open-Meteo](https://open-meteo.com/) (Historical Weather API: https://open-meteo.com/en/docs/historical-weather-api).
 
-- Documentation: https://open-meteo.com/en/docs/historical-weather-api
-- Source licensing and usage conditions are pending review (`license_review_status: "pending"`).
+- **Underlying Data License:** Creative Commons Attribution 4.0 International ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Attribution format: `Weather data by Open-Meteo.com` with links to Open-Meteo and CC BY 4.0, plus indication of modifications (preprocessing adds derived temporal, degree-day, and cyclical features).
+- **API Tier Terms:** Per Open-Meteo Terms of Use (https://open-meteo.com/en/terms), the free API tier is limited to **non-commercial** use; commercial deployments require a paid Open-Meteo commercial plan. Upstream meteorological reanalysis sources (e.g., Copernicus/ERA5) may carry additional upstream terms if redistributed (`license_review_status: "pending"` in `data/metadata/weather_metadata.json`).
 
 ## Limitations
 

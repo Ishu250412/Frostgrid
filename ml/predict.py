@@ -200,6 +200,22 @@ def _load_model_and_metadata(
     return model, model_version, feature_columns
 
 
+def _seasonal_naive_predictions(
+    obs_df: pd.DataFrame,
+    forecast_start: datetime,
+    horizon_hours: int,
+    timezone: str,
+) -> np.ndarray:
+    """Execute Seasonal Naive fallback predictions clipped only at 0 kW."""
+    raw = forecast_seasonal_naive(
+        recent_observations=obs_df,
+        forecast_start=forecast_start,
+        horizon_hours=horizon_hours,
+        timezone=timezone,
+    )
+    return np.round(np.maximum(0.0, raw), 3)
+
+
 def generate_forecast(
     request: ForecastRequest | dict[str, Any],
     artifact_dir: Path = ARTIFACT_DIR,
@@ -240,13 +256,7 @@ def generate_forecast(
 
     # Explicit mock mode (never silently entered)
     if req.is_mock:
-        naive_preds = forecast_seasonal_naive(
-            recent_observations=obs_df,
-            forecast_start=forecast_start,
-            horizon_hours=req.horizon_hours,
-            timezone=req.timezone,
-        )
-        preds = np.round(np.maximum(0.0, naive_preds), 3)
+        preds = _seasonal_naive_predictions(obs_df, forecast_start, req.horizon_hours, req.timezone)
         source = ForecastSource.MOCK
         uncertainty_kw = round(naive_margin, 3)
         model_version = f"{model_version}-mock"
@@ -275,17 +285,8 @@ def generate_forecast(
                         ForecastErrorCode.MODEL_UNAVAILABLE,
                         f"Primary ML model unavailable: {exc}",
                     ) from exc
-                preds = np.round(
-                    np.maximum(
-                        0.0,
-                        forecast_seasonal_naive(
-                            recent_observations=obs_df,
-                            forecast_start=forecast_start,
-                            horizon_hours=req.horizon_hours,
-                            timezone=req.timezone,
-                        ),
-                    ),
-                    3,
+                preds = _seasonal_naive_predictions(
+                    obs_df, forecast_start, req.horizon_hours, req.timezone
                 )
                 source = ForecastSource.SEASONAL_NAIVE
                 uncertainty_kw = round(naive_margin, 3)
@@ -295,17 +296,8 @@ def generate_forecast(
                         ForecastErrorCode.INFERENCE_FAILED,
                         f"ML inference failed: {exc}",
                     ) from exc
-                preds = np.round(
-                    np.maximum(
-                        0.0,
-                        forecast_seasonal_naive(
-                            recent_observations=obs_df,
-                            forecast_start=forecast_start,
-                            horizon_hours=req.horizon_hours,
-                            timezone=req.timezone,
-                        ),
-                    ),
-                    3,
+                preds = _seasonal_naive_predictions(
+                    obs_df, forecast_start, req.horizon_hours, req.timezone
                 )
                 source = ForecastSource.SEASONAL_NAIVE
                 uncertainty_kw = round(naive_margin, 3)
@@ -323,17 +315,8 @@ def generate_forecast(
                     {"required_ml_hours": HISTORY_HOURS},
                 )
 
-            preds = np.round(
-                np.maximum(
-                    0.0,
-                    forecast_seasonal_naive(
-                        recent_observations=obs_df,
-                        forecast_start=forecast_start,
-                        horizon_hours=req.horizon_hours,
-                        timezone=req.timezone,
-                    ),
-                ),
-                3,
+            preds = _seasonal_naive_predictions(
+                obs_df, forecast_start, req.horizon_hours, req.timezone
             )
             source = ForecastSource.SEASONAL_NAIVE
             uncertainty_kw = round(naive_margin, 3)

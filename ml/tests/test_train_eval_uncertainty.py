@@ -84,6 +84,30 @@ def test_uncertainty_calibration_and_capacity_math(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         load_uncertainty_calibration(tmp_path / "missing_calibration.json")
 
+    # Malformed calibration payloads must raise errors
+    bad_dict = tmp_path / "bad_dict.json"
+    bad_dict.write_text(json.dumps({"margins_kw": "invalid"}), encoding="utf-8")
+    with pytest.raises(TypeError, match="margins_kw"):
+        load_uncertainty_calibration(bad_dict)
+
+    missing_key = tmp_path / "missing_key.json"
+    missing_key.write_text(json.dumps({"margins_kw": {"ml": 2.5}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="seasonal_naive"):
+        load_uncertainty_calibration(missing_key)
+
+    neg_margin = tmp_path / "neg_margin.json"
+    neg_margin.write_text(
+        json.dumps({"margins_kw": {"ml": -1.0, "seasonal_naive": 4.0}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Invalid calibrated margin"):
+        load_uncertainty_calibration(neg_margin)
+
+    with pytest.raises(ValueError, match="quantile"):
+        calibrate_one_sided_margin(actual, predicted, quantile=1.0)
+    with pytest.raises(ValueError, match="finite"):
+        calibrate_one_sided_margin(np.array([np.nan, 1.0]), np.array([1.0, 1.0]))
+
 
 def test_saved_calibration_and_evaluation_artifacts() -> None:
     """Verify calibration and evaluation artifacts exist with separate ML and Naive margins."""

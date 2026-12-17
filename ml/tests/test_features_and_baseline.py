@@ -143,3 +143,30 @@ def test_seasonal_naive_rejects_invalid_or_insufficient_history() -> None:
     neg.iloc[0, neg.columns.get_loc("actual_baseline_kw")] = -1.0
     with pytest.raises(ValueError, match="Negative"):
         forecast_seasonal_naive(recent_observations=neg, forecast_start=forecast_start)
+
+    # Invalid horizon or naive timestamp
+    with pytest.raises(ValueError, match="horizon_hours"):
+        forecast_seasonal_naive(
+            recent_observations=df.iloc[6:30][["timestamp", "actual_baseline_kw"]],
+            forecast_start=forecast_start,
+            horizon_hours=25,
+        )
+    with pytest.raises(ValueError, match="timezone-aware"):
+        forecast_seasonal_naive(
+            recent_observations=df.iloc[6:30][["timestamp", "actual_baseline_kw"]],
+            forecast_start="2025-01-02 06:00:00",
+        )
+
+
+def test_training_features_rejects_missing_humidity_or_negative_target() -> None:
+    """Verify training feature builder guards missing humidity and negative targets."""
+    df = _synthetic_hourly_frame(200)
+    bad_hum = df.copy()
+    bad_hum.loc[5, "humidity_pct"] = np.nan
+    with pytest.raises(ValueError, match="missing humidity_pct"):
+        build_training_features(bad_hum)
+
+    bad_neg = df.copy()
+    bad_neg.loc[5, "actual_baseline_kw"] = -2.0
+    with pytest.raises(ValueError, match="negative"):
+        build_training_features(bad_neg)

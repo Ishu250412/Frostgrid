@@ -10,7 +10,12 @@ import pytest
 
 from ml.config import ARTIFACT_DIR, HORIZON_HOURS, SCHEMA_VERSION
 from ml.predict import generate_forecast
-from ml.schemas import ForecastError, ForecastErrorCode, ForecastSource
+from ml.schemas import (
+    ForecastError,
+    ForecastErrorCode,
+    ForecastRequest,
+    ForecastSource,
+)
 from simulation.scenarios import generate_scenario
 
 
@@ -172,3 +177,107 @@ def test_operational_scenarios_and_overload_preservation() -> None:
     # Explicit mock mode
     mock_resp = generate_forecast(_scenario_request("normal_winter_day", is_mock=True))
     assert mock_resp.forecast_source == ForecastSource.MOCK
+
+
+def test_exact_24h_boundary_and_pydantic_request_object() -> None:
+    """Verify exact 24h fallback works, 23h fails, and ForecastRequest input works."""
+    req_24 = _scenario_request("normal_winter_day")
+    req_24["recent_observations"] = req_24["recent_observations"][-24:]
+    resp_24 = generate_forecast(ForecastRequest.model_validate(req_24))
+    assert resp_24.forecast_source == ForecastSource.SEASONAL_NAIVE
+    assert len(resp_24.forecast) == HORIZON_HOURS
+
+    req_48_no_fb = _scenario_request(
+        "insufficient_historical_observations", allow_fallback=False
+    )
+    with pytest.raises(ForecastError) as exc_48:
+        generate_forecast(req_48_no_fb)
+    assert exc_48.value.code == ForecastErrorCode.INSUFFICIENT_HISTORY
+
+    req_23 = _scenario_request("normal_winter_day")
+    req_23["recent_observations"] = req_23["recent_observations"][-23:]
+    with pytest.raises(ForecastError) as exc_23:
+        generate_forecast(req_23)
+    assert exc_23.value.code == ForecastErrorCode.INSUFFICIENT_HISTORY
+
+
+def test_additional_validation_and_inference_error_paths(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify invalid timezone, future leakage, weather gaps, bad types, and INFERENCE_FAILED."""
+    # Invalid request type
+    with pytest.raises(ForecastError) as exc_type:
+        generate_forecast("not-a-request")  # type: ignore[arg-type]
+    assert exc_type.value.code == ForecastErrorCode.INVALID_REQUEST
+
+    # Invalid timezone string
+    with pytest.raises(ForecastError) as exc_tz:
+        generate_forecast(_scenario_request("normal_winter_day", timezone="Mars/Olympus"))
+    assert exc_tz.value.code == ForecastErrorCode.INVALID_REQUEST
+
+    # Future observation leakage (>= forecast_start)
+    req_leak = _scenario_request("normal_winter_day")
+    req_leak["recent_observations"][-1]["timestamp"] = req_leak["forecast_start"]
+    with pytest.raises(ForecastError) as exc_leak:
+        generate_forecast(req_leak)
+    assert exc_leak.value.code == ForecastErrorCode.INVALID_REQUEST
+
+    # Partial future weather (< 24 slots) and misaligned timestamps
+    req_partial_wx = _scenario_request("normal_winter_day")
+    req_partial_wx["future_weather"] = req_partial_wx["future_weather"][:12]
+    with pytest.raises(ForecastError) as exc_wx_len:
+        generate_forecast(req_partial_wx)
+    assert exc_wx_len.value.code == ForecastErrorCode.INVALID_REQUEST
+
+    req_shifted_wx = _scenario_request("normal_winter_day")
+    req_shifted_wx["future_weather"][0]["timestamp"] = "2025-01-14T23:00:00+05:30"
+    with pytest.raises(ForecastError) as exc_wx_ts:
+        generate_forecast(req_shifted_wx)
+    assert exc_wx_ts.value.code == ForecastErrorCode.INVALID_REQUEST
+
+    # Bad slot_minutes, horizon_hours, duplicate future_weather, out-of-range humidity/temp
+    for bad_kw in (
+        {"slot_minutes": 30},
+        {"horizon_hours": 12},
+    ):
+        with pytest.raises(ForecastError) as exc_cfg:
+            generate_forecast(_scenario_request("normal_winter_day", **bad_kw))
+        assert exc_cfg.value.code == ForecastErrorCode.INVALID_REQUEST
+
+    req_dup_wx = _scenario_request("normal_winter_day")
+    req_dup_wx["future_weather"][1]["timestamp"] = req_dup_wx["future_weather"][0]["timestamp"]
+    with pytest.raises(ForecastError) as exc_dup_wx:
+        generate_forecast(req_dup_wx)
+    assert exc_dup_wx.value.code == ForecastErrorCode.INVALID_REQUEST
+
+    req_bad_hum = _scenario_request("normal_winter_day")
+    req_bad_hum["future_weather"][0]["humidity_pct"] = 120.0
+    with pytest.raises(ForecastError) as exc_hum:
+        generate_forecast(req_bad_hum)
+    assert exc_hum.value.code == ForecastErrorCode.INVALID_REQUEST
+
+    # Runtime exception during ML inference
+    from ml import predict as predict_mod
+
+    def _boom(*args: object, **kwargs: object) -> object:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(predict_mod, "recursive_forecast_horizon", _boom)
+
+    resp_fb = generate_forecast(_scenario_request("normal_winter_day"))
+    assert resp_fb.forecast_source == ForecastSource.SEASONAL_NAIVE
+
+    with pytest.raises(ForecastError) as exc_inf:
+        generate_forecast(_scenario_request("normal_winter_day", allow_fallback=False))
+    assert exc_inf.value.code == ForecastErrorCode.INFERENCE_FAILED
+
+
+def test_missing_humidity_defaults_cleanly_at_inference() -> None:
+    """Verify optional humidity_pct=None runs cleanly without raising errors."""
+    req = _scenario_request("summer_peak_demand")
+    for wx in req["future_weather"]:
+        wx["humidity_pct"] = None
+    resp = generate_forecast(req)
+    assert resp.forecast_source == ForecastSource.ML
+    assert len(resp.forecast) == HORIZON_HOURS
+    assert all(slot.baseline_kw >= 0.0 for slot in resp.forecast)

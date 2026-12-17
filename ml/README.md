@@ -34,7 +34,7 @@ ml/
 
 ## Installation
 
-From the repository root (`D:\FrostGrid-Workspace\projects\Frostgrid`):
+From the repository root:
 
 ```bash
 pip install -r ml/requirements-dev.txt
@@ -45,6 +45,8 @@ For runtime inference only:
 ```bash
 pip install -r ml/requirements.txt
 ```
+
+> **Artifacts Note:** Trained model (`ml/artifacts/baseline_rf_model.joblib`, `6.419 MB`), metadata, and calibration artifacts are committed in `ml/artifacts/` so teammates can call `generate_forecast(...)` immediately after cloning, or regenerate them from scratch using the commands below.
 
 ## Reproducible End-to-End Commands
 

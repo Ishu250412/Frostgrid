@@ -142,6 +142,8 @@ def build_training_features(
     """
     if target_col not in df.columns:
         raise ValueError(f"Target column '{target_col}' missing from DataFrame")
+    if "humidity_pct" in df.columns and df["humidity_pct"].isna().any():
+        raise ValueError("Training dataframe contains missing humidity_pct values")
 
     work = build_weather_calendar_features(df)
     if not work["timestamp"].is_monotonic_increasing:
