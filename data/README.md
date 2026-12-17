@@ -1,4 +1,4 @@
-﻿# FrostGrid Data Pipeline
+# FrostGrid Data Pipeline
 
 ## Overview
 

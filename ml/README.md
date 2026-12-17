@@ -1,4 +1,4 @@
-﻿# FrostGrid Machine Learning Subsystem
+# FrostGrid Machine Learning Subsystem
 
 ## Overview
 
