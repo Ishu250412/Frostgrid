@@ -1,0 +1,158 @@
+{
+  "schema_version": "1.0",
+  "facility_id": "hostel-01",
+  "forecast_id": "sim-overload-20261218T0600",
+  "model_version": "sim-hostel-v1",
+  "forecast_source": "mock",
+  "generated_at": "2026-12-18T06:00:00+05:30",
+  "slot_minutes": 60,
+  "horizon_hours": 24,
+  "source": "simulation",
+  "scenario": "overload",
+  "forecast": [
+    {
+      "timestamp": "2026-12-18T06:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T07:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T08:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T09:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T10:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T11:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T12:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T13:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T14:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T15:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T16:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T17:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T18:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T19:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T20:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T21:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T22:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-18T23:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-19T00:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-19T01:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-19T02:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-19T03:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-19T04:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    },
+    {
+      "timestamp": "2026-12-19T05:00:00+05:30",
+      "baseline_kw": 65.0,
+      "uncertainty_kw": 5.0,
+      "capacity_kw": 60.0
+    }
+  ]
+}
