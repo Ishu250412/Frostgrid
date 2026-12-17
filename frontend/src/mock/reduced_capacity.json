@@ -1,0 +1,665 @@
+{
+  "source": "simulation",
+  "scenario": "reduced_capacity",
+  "description": "Normal weather with capacity derated to 45 kW (one feeder under maintenance).",
+  "forecast": {
+    "schema_version": "1.0",
+    "facility_id": "hostel-01",
+    "forecast_id": "sim-reduced-capacity-20261218T0600",
+    "model_version": "sim-hostel-v1",
+    "forecast_source": "mock",
+    "generated_at": "2026-12-18T06:00:00+05:30",
+    "slot_minutes": 60,
+    "horizon_hours": 24,
+    "source": "simulation",
+    "scenario": "reduced_capacity",
+    "forecast": [
+      {
+        "timestamp": "2026-12-18T06:00:00+05:30",
+        "baseline_kw": 33.0,
+        "uncertainty_kw": 3.5,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T07:00:00+05:30",
+        "baseline_kw": 34.0,
+        "uncertainty_kw": 3.5,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T08:00:00+05:30",
+        "baseline_kw": 29.0,
+        "uncertainty_kw": 3.2,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T09:00:00+05:30",
+        "baseline_kw": 22.8,
+        "uncertainty_kw": 2.9,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T10:00:00+05:30",
+        "baseline_kw": 15.9,
+        "uncertainty_kw": 2.5,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T11:00:00+05:30",
+        "baseline_kw": 15.2,
+        "uncertainty_kw": 2.4,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T12:00:00+05:30",
+        "baseline_kw": 21.5,
+        "uncertainty_kw": 2.8,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T13:00:00+05:30",
+        "baseline_kw": 21.1,
+        "uncertainty_kw": 2.8,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T14:00:00+05:30",
+        "baseline_kw": 21.0,
+        "uncertainty_kw": 2.8,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T15:00:00+05:30",
+        "baseline_kw": 14.0,
+        "uncertainty_kw": 2.3,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T16:00:00+05:30",
+        "baseline_kw": 14.2,
+        "uncertainty_kw": 2.4,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T17:00:00+05:30",
+        "baseline_kw": 21.8,
+        "uncertainty_kw": 2.8,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T18:00:00+05:30",
+        "baseline_kw": 25.5,
+        "uncertainty_kw": 3.0,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T19:00:00+05:30",
+        "baseline_kw": 34.3,
+        "uncertainty_kw": 3.6,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T20:00:00+05:30",
+        "baseline_kw": 35.2,
+        "uncertainty_kw": 3.6,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T21:00:00+05:30",
+        "baseline_kw": 36.2,
+        "uncertainty_kw": 3.7,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T22:00:00+05:30",
+        "baseline_kw": 31.0,
+        "uncertainty_kw": 3.4,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-18T23:00:00+05:30",
+        "baseline_kw": 29.3,
+        "uncertainty_kw": 3.3,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-19T00:00:00+05:30",
+        "baseline_kw": 24.4,
+        "uncertainty_kw": 3.0,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-19T01:00:00+05:30",
+        "baseline_kw": 25.4,
+        "uncertainty_kw": 3.0,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-19T02:00:00+05:30",
+        "baseline_kw": 26.3,
+        "uncertainty_kw": 3.1,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-19T03:00:00+05:30",
+        "baseline_kw": 26.9,
+        "uncertainty_kw": 3.1,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-19T04:00:00+05:30",
+        "baseline_kw": 27.3,
+        "uncertainty_kw": 3.1,
+        "capacity_kw": 45.0
+      },
+      {
+        "timestamp": "2026-12-19T05:00:00+05:30",
+        "baseline_kw": 27.4,
+        "uncertainty_kw": 3.1,
+        "capacity_kw": 45.0
+      }
+    ]
+  },
+  "appliances": [
+    {
+      "appliance_id": "geyser-group-a-morning",
+      "power_kw": 10.0,
+      "required_slots": 2,
+      "earliest_slot": 0,
+      "latest_slot": 4,
+      "requested_slot": 0,
+      "priority": "high",
+      "essential": false,
+      "interruptible": true
+    },
+    {
+      "appliance_id": "geyser-group-b-morning",
+      "power_kw": 10.0,
+      "required_slots": 2,
+      "earliest_slot": 0,
+      "latest_slot": 4,
+      "requested_slot": 1,
+      "priority": "high",
+      "essential": false,
+      "interruptible": true
+    },
+    {
+      "appliance_id": "geyser-group-a-evening",
+      "power_kw": 10.0,
+      "required_slots": 2,
+      "earliest_slot": 10,
+      "latest_slot": 16,
+      "requested_slot": 12,
+      "priority": "high",
+      "essential": false,
+      "interruptible": true
+    },
+    {
+      "appliance_id": "geyser-group-b-evening",
+      "power_kw": 10.0,
+      "required_slots": 2,
+      "earliest_slot": 10,
+      "latest_slot": 16,
+      "requested_slot": 13,
+      "priority": "high",
+      "essential": false,
+      "interruptible": true
+    },
+    {
+      "appliance_id": "laundry-01",
+      "power_kw": 6.0,
+      "required_slots": 3,
+      "earliest_slot": 3,
+      "latest_slot": 15,
+      "requested_slot": 5,
+      "priority": "low",
+      "essential": false,
+      "interruptible": false
+    },
+    {
+      "appliance_id": "water-pump-overhead",
+      "power_kw": 4.0,
+      "required_slots": 2,
+      "earliest_slot": 0,
+      "latest_slot": 23,
+      "requested_slot": 0,
+      "priority": "medium",
+      "essential": false,
+      "interruptible": true
+    },
+    {
+      "appliance_id": "mess-dishwasher",
+      "power_kw": 3.5,
+      "required_slots": 2,
+      "earliest_slot": 16,
+      "latest_slot": 22,
+      "requested_slot": 16,
+      "priority": "medium",
+      "essential": false,
+      "interruptible": false
+    },
+    {
+      "appliance_id": "shuttle-ev-charger",
+      "power_kw": 3.3,
+      "required_slots": 4,
+      "earliest_slot": 14,
+      "latest_slot": 23,
+      "requested_slot": 14,
+      "priority": "low",
+      "essential": false,
+      "interruptible": true
+    }
+  ],
+  "clipped_appliance_windows": [],
+  "tariff": {
+    "source": "simulation",
+    "currency": "INR",
+    "price_per_kwh": [
+      9.0,
+      9.0,
+      9.0,
+      9.0,
+      7.0,
+      7.0,
+      7.0,
+      7.0,
+      7.0,
+      7.0,
+      7.0,
+      7.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+    ]
+  },
+  "schedules": {
+    "uncontrolled": {
+      "schema_version": "1.0",
+      "facility_id": "hostel-01",
+      "forecast_id": "sim-reduced-capacity-20261218T0600",
+      "schedule_version": 1,
+      "status": "INFEASIBLE",
+      "strategy": "uncontrolled",
+      "original_peak_kw": 58.0,
+      "optimised_peak_kw": 58.0,
+      "peak_reduction_percent": 0.0,
+      "capacity_violations": 4,
+      "allocations": [],
+      "diagnostics": {
+        "overloaded_slots": [],
+        "baseline_overload_slots": [],
+        "locked_overload_slots": [],
+        "solve_time_ms": 0.797,
+        "objective": null,
+        "energy_cost_inr": 1092.0,
+        "total_delay_slots": 0,
+        "priority_weighted_delay_slots": 0,
+        "message": "uncontrolled schedule is not valid: slot 0: safe baseline 36500 W + flexible 14000 W > capacity 45000 W; slot 1: safe baseline 37500 W + flexible 24000 W > capacity 45000 W; slot 13: safe baseline 37900 W + flexible 20000 W > capacity 45000 W; and 1 more. Metrics describe this uncontrolled run (the 'before' picture); it is not published as a schedule",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
+      }
+    },
+    "greedy": {
+      "schema_version": "1.0",
+      "facility_id": "hostel-01",
+      "forecast_id": "sim-reduced-capacity-20261218T0600",
+      "schedule_version": 1,
+      "status": "FEASIBLE",
+      "strategy": "greedy",
+      "original_peak_kw": 58.0,
+      "optimised_peak_kw": 39.0,
+      "peak_reduction_percent": 32.76,
+      "capacity_violations": 0,
+      "allocations": [
+        {
+          "appliance_id": "geyser-group-b-morning",
+          "assigned_slot": 2,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-a-morning",
+          "assigned_slot": 3,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-a-morning",
+          "assigned_slot": 4,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-b-morning",
+          "assigned_slot": 4,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "water-pump-overhead",
+          "assigned_slot": 5,
+          "power_kw": 4.0
+        },
+        {
+          "appliance_id": "laundry-01",
+          "assigned_slot": 7,
+          "power_kw": 6.0
+        },
+        {
+          "appliance_id": "laundry-01",
+          "assigned_slot": 8,
+          "power_kw": 6.0
+        },
+        {
+          "appliance_id": "laundry-01",
+          "assigned_slot": 9,
+          "power_kw": 6.0
+        },
+        {
+          "appliance_id": "water-pump-overhead",
+          "assigned_slot": 9,
+          "power_kw": 4.0
+        },
+        {
+          "appliance_id": "geyser-group-a-evening",
+          "assigned_slot": 10,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-b-evening",
+          "assigned_slot": 10,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-a-evening",
+          "assigned_slot": 11,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-b-evening",
+          "assigned_slot": 12,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "mess-dishwasher",
+          "assigned_slot": 18,
+          "power_kw": 3.5
+        },
+        {
+          "appliance_id": "mess-dishwasher",
+          "assigned_slot": 19,
+          "power_kw": 3.5
+        },
+        {
+          "appliance_id": "shuttle-ev-charger",
+          "assigned_slot": 20,
+          "power_kw": 3.3
+        },
+        {
+          "appliance_id": "shuttle-ev-charger",
+          "assigned_slot": 21,
+          "power_kw": 3.3
+        },
+        {
+          "appliance_id": "shuttle-ev-charger",
+          "assigned_slot": 22,
+          "power_kw": 3.3
+        },
+        {
+          "appliance_id": "shuttle-ev-charger",
+          "assigned_slot": 23,
+          "power_kw": 3.3
+        }
+      ],
+      "diagnostics": {
+        "overloaded_slots": [],
+        "baseline_overload_slots": [],
+        "locked_overload_slots": [],
+        "solve_time_ms": 0.964,
+        "objective": null,
+        "energy_cost_inr": 913.0,
+        "total_delay_slots": 24,
+        "priority_weighted_delay_slots": 49,
+        "message": "greedy schedule passed validation",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
+      }
+    },
+    "milp": {
+      "schema_version": "1.0",
+      "facility_id": "hostel-01",
+      "forecast_id": "sim-reduced-capacity-20261218T0600",
+      "schedule_version": 1,
+      "status": "OPTIMAL",
+      "strategy": "milp",
+      "original_peak_kw": 58.0,
+      "optimised_peak_kw": 39.0,
+      "peak_reduction_percent": 32.76,
+      "capacity_violations": 0,
+      "allocations": [
+        {
+          "appliance_id": "water-pump-overhead",
+          "assigned_slot": 0,
+          "power_kw": 4.0
+        },
+        {
+          "appliance_id": "geyser-group-a-morning",
+          "assigned_slot": 2,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-b-morning",
+          "assigned_slot": 3,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-a-morning",
+          "assigned_slot": 4,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-b-morning",
+          "assigned_slot": 4,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "laundry-01",
+          "assigned_slot": 5,
+          "power_kw": 6.0
+        },
+        {
+          "appliance_id": "laundry-01",
+          "assigned_slot": 6,
+          "power_kw": 6.0
+        },
+        {
+          "appliance_id": "laundry-01",
+          "assigned_slot": 7,
+          "power_kw": 6.0
+        },
+        {
+          "appliance_id": "geyser-group-a-evening",
+          "assigned_slot": 10,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-b-evening",
+          "assigned_slot": 10,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-b-evening",
+          "assigned_slot": 11,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "geyser-group-a-evening",
+          "assigned_slot": 12,
+          "power_kw": 10.0
+        },
+        {
+          "appliance_id": "shuttle-ev-charger",
+          "assigned_slot": 14,
+          "power_kw": 3.3
+        },
+        {
+          "appliance_id": "mess-dishwasher",
+          "assigned_slot": 16,
+          "power_kw": 3.5
+        },
+        {
+          "appliance_id": "shuttle-ev-charger",
+          "assigned_slot": 16,
+          "power_kw": 3.3
+        },
+        {
+          "appliance_id": "mess-dishwasher",
+          "assigned_slot": 17,
+          "power_kw": 3.5
+        },
+        {
+          "appliance_id": "shuttle-ev-charger",
+          "assigned_slot": 18,
+          "power_kw": 3.3
+        },
+        {
+          "appliance_id": "water-pump-overhead",
+          "assigned_slot": 20,
+          "power_kw": 4.0
+        },
+        {
+          "appliance_id": "shuttle-ev-charger",
+          "assigned_slot": 23,
+          "power_kw": 3.3
+        }
+      ],
+      "diagnostics": {
+        "overloaded_slots": [],
+        "baseline_overload_slots": [],
+        "locked_overload_slots": [],
+        "solve_time_ms": 46.789,
+        "objective": 39000.240855,
+        "energy_cost_inr": 929.5,
+        "total_delay_slots": 9,
+        "priority_weighted_delay_slots": 27,
+        "message": "MILP solved to optimality; schedule passed validation",
+        "replanned_from": null,
+        "executed_appliances": null,
+        "locked_appliances": null,
+        "rescheduled_appliances": null,
+        "missed_appliances": null,
+        "replan_appliances": null
+      }
+    }
+  },
+  "uncontrolled_reference_allocations": [
+    {
+      "appliance_id": "geyser-group-a-morning",
+      "assigned_slot": 0,
+      "power_kw": 10.0
+    },
+    {
+      "appliance_id": "water-pump-overhead",
+      "assigned_slot": 0,
+      "power_kw": 4.0
+    },
+    {
+      "appliance_id": "geyser-group-a-morning",
+      "assigned_slot": 1,
+      "power_kw": 10.0
+    },
+    {
+      "appliance_id": "geyser-group-b-morning",
+      "assigned_slot": 1,
+      "power_kw": 10.0
+    },
+    {
+      "appliance_id": "water-pump-overhead",
+      "assigned_slot": 1,
+      "power_kw": 4.0
+    },
+    {
+      "appliance_id": "geyser-group-b-morning",
+      "assigned_slot": 2,
+      "power_kw": 10.0
+    },
+    {
+      "appliance_id": "laundry-01",
+      "assigned_slot": 5,
+      "power_kw": 6.0
+    },
+    {
+      "appliance_id": "laundry-01",
+      "assigned_slot": 6,
+      "power_kw": 6.0
+    },
+    {
+      "appliance_id": "laundry-01",
+      "assigned_slot": 7,
+      "power_kw": 6.0
+    },
+    {
+      "appliance_id": "geyser-group-a-evening",
+      "assigned_slot": 12,
+      "power_kw": 10.0
+    },
+    {
+      "appliance_id": "geyser-group-a-evening",
+      "assigned_slot": 13,
+      "power_kw": 10.0
+    },
+    {
+      "appliance_id": "geyser-group-b-evening",
+      "assigned_slot": 13,
+      "power_kw": 10.0
+    },
+    {
+      "appliance_id": "geyser-group-b-evening",
+      "assigned_slot": 14,
+      "power_kw": 10.0
+    },
+    {
+      "appliance_id": "shuttle-ev-charger",
+      "assigned_slot": 14,
+      "power_kw": 3.3
+    },
+    {
+      "appliance_id": "shuttle-ev-charger",
+      "assigned_slot": 15,
+      "power_kw": 3.3
+    },
+    {
+      "appliance_id": "mess-dishwasher",
+      "assigned_slot": 16,
+      "power_kw": 3.5
+    },
+    {
+      "appliance_id": "shuttle-ev-charger",
+      "assigned_slot": 16,
+      "power_kw": 3.3
+    },
+    {
+      "appliance_id": "mess-dishwasher",
+      "assigned_slot": 17,
+      "power_kw": 3.5
+    },
+    {
+      "appliance_id": "shuttle-ev-charger",
+      "assigned_slot": 17,
+      "power_kw": 3.3
+    }
+  ]
+}

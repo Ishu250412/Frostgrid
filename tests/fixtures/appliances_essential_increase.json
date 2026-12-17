@@ -1,0 +1,90 @@
+[
+  {
+    "appliance_id": "geyser-group-a-morning",
+    "power_kw": 10.0,
+    "required_slots": 2,
+    "earliest_slot": 0,
+    "latest_slot": 4,
+    "requested_slot": 0,
+    "priority": "high",
+    "essential": false,
+    "interruptible": true
+  },
+  {
+    "appliance_id": "geyser-group-b-morning",
+    "power_kw": 10.0,
+    "required_slots": 2,
+    "earliest_slot": 0,
+    "latest_slot": 4,
+    "requested_slot": 1,
+    "priority": "high",
+    "essential": false,
+    "interruptible": true
+  },
+  {
+    "appliance_id": "geyser-group-a-evening",
+    "power_kw": 10.0,
+    "required_slots": 2,
+    "earliest_slot": 10,
+    "latest_slot": 16,
+    "requested_slot": 12,
+    "priority": "high",
+    "essential": false,
+    "interruptible": true
+  },
+  {
+    "appliance_id": "geyser-group-b-evening",
+    "power_kw": 10.0,
+    "required_slots": 2,
+    "earliest_slot": 10,
+    "latest_slot": 16,
+    "requested_slot": 13,
+    "priority": "high",
+    "essential": false,
+    "interruptible": true
+  },
+  {
+    "appliance_id": "laundry-01",
+    "power_kw": 6.0,
+    "required_slots": 3,
+    "earliest_slot": 3,
+    "latest_slot": 15,
+    "requested_slot": 5,
+    "priority": "low",
+    "essential": false,
+    "interruptible": false
+  },
+  {
+    "appliance_id": "water-pump-overhead",
+    "power_kw": 4.0,
+    "required_slots": 2,
+    "earliest_slot": 0,
+    "latest_slot": 23,
+    "requested_slot": 0,
+    "priority": "medium",
+    "essential": false,
+    "interruptible": true
+  },
+  {
+    "appliance_id": "mess-dishwasher",
+    "power_kw": 3.5,
+    "required_slots": 2,
+    "earliest_slot": 16,
+    "latest_slot": 22,
+    "requested_slot": 16,
+    "priority": "medium",
+    "essential": false,
+    "interruptible": false
+  },
+  {
+    "appliance_id": "shuttle-ev-charger",
+    "power_kw": 3.3,
+    "required_slots": 4,
+    "earliest_slot": 14,
+    "latest_slot": 23,
+    "requested_slot": 14,
+    "priority": "low",
+    "essential": false,
+    "interruptible": true
+  }
+]
