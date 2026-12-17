@@ -204,3 +204,42 @@ def build_forecast(day: HostelDay, forecast_id: str, scenario: str) -> dict[str,
         "scenario": scenario,
         "forecast": slots,
     }
+
+
+def flat_forecast(
+    baseline: float,
+    uncertainty: float,
+    capacity_kw: float,
+    forecast_id: str,
+    scenario: str,
+    start: datetime = DEFAULT_START,
+) -> dict[str, Any]:
+    """Contract-shaped forecast with the same baseline/margin/capacity in every slot.
+
+    Used for the contract test scenarios (e.g. 65 / 5 / 60 baseline overload), not derived
+    from the hostel load model.
+    """
+    if start.utcoffset() is None:
+        raise ValueError("start must be offset-aware")
+    slots = [
+        {
+            "timestamp": (start + timedelta(minutes=SLOT_MINUTES * t)).isoformat(),
+            "baseline_kw": baseline,
+            "uncertainty_kw": uncertainty,
+            "capacity_kw": capacity_kw,
+        }
+        for t in range(NUM_SLOTS)
+    ]
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "facility_id": FACILITY_ID,
+        "forecast_id": forecast_id,
+        "model_version": MODEL_VERSION,
+        "forecast_source": "mock",
+        "generated_at": start.isoformat(),
+        "slot_minutes": SLOT_MINUTES,
+        "horizon_hours": HORIZON_HOURS,
+        "source": SOURCE,
+        "scenario": scenario,
+        "forecast": slots,
+    }

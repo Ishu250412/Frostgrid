@@ -336,7 +336,7 @@ def test_schedule_response_contract_example() -> None:
             "forecast_id": "fc-001",
             "schedule_version": 1,
             "status": "FEASIBLE",
-            "strategy": "cpsat",
+            "strategy": "milp",
             "original_peak_kw": 82.0,
             "optimised_peak_kw": 57.0,
             "peak_reduction_percent": 30.49,
@@ -353,7 +353,7 @@ def test_schedule_response_contract_example() -> None:
 def test_schedule_response_null_metrics_for_error() -> None:
     s = ScheduleResponse(
         facility_id="hostel-01", forecast_id="fc-001", schedule_version=1,
-        status="ERROR", strategy="cpsat",
+        status="ERROR", strategy="milp",
     )
     d = s.model_dump(mode="json")
     assert d["original_peak_kw"] is None
@@ -377,7 +377,7 @@ def test_schedule_response_null_metrics_for_error() -> None:
 )
 def test_schedule_response_rejects_invalid(overrides: dict[str, Any]) -> None:
     base = {"facility_id": "hostel-01", "forecast_id": "fc-001", "schedule_version": 1,
-            "status": "OPTIMAL", "strategy": "cpsat"}
+            "status": "OPTIMAL", "strategy": "milp"}
     base.update(overrides)
     with pytest.raises(ValueError):
         ScheduleResponse.model_validate(base)

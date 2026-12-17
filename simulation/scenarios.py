@@ -22,6 +22,7 @@ from simulation.hostel import (
     HostelDay,
     _by_hour,
     build_forecast,
+    flat_forecast,
     flexible_appliances,
 )
 from simulation.tariff import tariff_for_slots
@@ -40,14 +41,33 @@ class Scenario:
     source: str = SOURCE
 
 
-def _same_slot_geysers(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Group B geysers requested at the same slot as group A in each session (no staggering)."""
-    by_id = {app["appliance_id"]: app for app in apps}
+STACKED_GEYSER_GROUPS: tuple[str, ...] = ("a", "b", "c")
+
+
+def _stacked_geysers(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Annex geyser group C is added, and every geyser group in a session is requested at
+    the session's first requested slot (06:00 and 18:00 with the default start).
+
+    With only groups A and B, stacking cannot beat ``normal``: there A (slots 0-1) and
+    B (slots 1-2) already overlap in slot 1, so the uncontrolled peak would be identical.
+    """
     for session in ("morning", "evening"):
-        by_id[f"geyser-group-b-{session}"]["requested_slot"] = by_id[
-            f"geyser-group-a-{session}"
-        ]["requested_slot"]
+        template = next(a for a in apps if a["appliance_id"] == f"geyser-group-a-{session}")
+        apps.append({**template, "appliance_id": f"geyser-group-c-{session}"})
+        by_id = {app["appliance_id"]: app for app in apps}
+        for group in STACKED_GEYSER_GROUPS:
+            by_id[f"geyser-group-{group}-{session}"]["requested_slot"] = template["requested_slot"]
     return apps
+
+
+def overload_forecast(start=DEFAULT_START) -> dict[str, Any]:
+    """Contract scenario 'baseline overload': flat 65 kW baseline, 5 kW margin, 60 kW capacity.
+
+    Every slot is a baseline overload (safe baseline 70 kW > 60 kW), so no flexible load may
+    be placed anywhere. Written to ``tests/fixtures/forecast_overload.json``.
+    """
+    forecast_id = f"sim-overload-{start.strftime('%Y%m%dT%H%M')}"
+    return flat_forecast(65.0, 5.0, 60.0, forecast_id=forecast_id, scenario="overload", start=start)
 
 
 # Exam-week emergency loads, classified ESSENTIAL (so baseline): extra common-room heaters
@@ -77,10 +97,11 @@ _SPECS: dict[str, _Spec] = {
         HostelDay(weather=COLD_WAVE_WEATHER, uncertainty_relative=0.09),
     ),
     "simultaneous_geysers": _Spec(
-        "Normal weather, but both geyser groups are requested at the same slot "
-        "(06:00 and 18:00), drawing 20 kW at once.",
+        "Normal weather, but the annex geyser group C is switched on too and all three "
+        "geyser groups are requested at the same slot (06:00 and 18:00), drawing 30 kW at "
+        "once. The uncontrolled peak is above the normal scenario's.",
         HostelDay(),
-        _same_slot_geysers,
+        _stacked_geysers,
     ),
     "reduced_capacity": _Spec(
         "Normal weather with capacity derated to 45 kW (one feeder under maintenance).",
@@ -129,6 +150,11 @@ def fixture_files(scenario: Scenario) -> dict[str, Any]:
     return files
 
 
+def contract_fixture_files(start=DEFAULT_START) -> dict[str, Any]:
+    """Flat forecasts for contract test scenarios that are not hostel-model scenarios."""
+    return {"forecast_overload.json": overload_forecast(start)}
+
+
 def _dump(payload: Any) -> str:
     return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
 
@@ -136,11 +162,14 @@ def _dump(payload: Any) -> str:
 def write_fixtures(out_dir: Path = DEFAULT_FIXTURE_DIR) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
+    files: dict[str, Any] = {}
     for scenario in all_scenarios().values():
-        for filename, payload in fixture_files(scenario).items():
-            path = out_dir / filename
-            path.write_text(_dump(payload), encoding="utf-8")
-            written.append(path)
+        files.update(fixture_files(scenario))
+    files.update(contract_fixture_files())
+    for filename, payload in files.items():
+        path = out_dir / filename
+        path.write_text(_dump(payload), encoding="utf-8")
+        written.append(path)
     return written
 
 

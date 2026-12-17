@@ -6,8 +6,10 @@ Follows docs/ML_INTERFACE_CONTRACT.md (schema version 1.0) plus one agreed addit
 Units: power in kW, slots are zero-based hourly indices relative to forecast start.
 """
 
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AwareDatetime,
@@ -32,7 +34,7 @@ SlotIndex = Annotated[StrictInt, Field(ge=0)]
 Priority = Literal["low", "medium", "high"]
 ForecastSource = Literal["ml", "seasonal_naive", "mock"]
 ScheduleStatus = Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE", "ERROR"]
-Strategy = Literal["uncontrolled", "greedy", "cpsat"]
+Strategy = Literal["uncontrolled", "greedy", "milp"]
 
 
 def _check_schema_version(value: str) -> str:
@@ -211,3 +213,36 @@ class ScheduleResponse(BaseModel):
         if self.original_peak_kw == 0 and self.peak_reduction_percent is not None:
             raise ValueError("peak_reduction_percent must be null when original_peak_kw is 0")
         return self
+
+
+# --------------------------------------------------------------------------- scheduler outcome
+
+# appliance_id → sorted, distinct operating slots.
+Assignment = Mapping[str, tuple[int, ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduleOutcome:
+    """What a scheduling strategy produced, before metrics and the response are assembled.
+
+    ``assignment`` is empty unless ``status`` is OPTIMAL or FEASIBLE. A strategy's status is a
+    claim; the scheduler must still run ``optimisation.validator`` before publishing.
+    """
+
+    status: ScheduleStatus
+    strategy: Strategy
+    assignment: Assignment
+    message: str | None = None
+
+
+def to_allocations(
+    appliances: Sequence[Appliance], assignment: Assignment
+) -> list[dict[str, Any]]:
+    """One allocation per appliance per operating slot, ordered by slot then appliance_id."""
+    power = {a.appliance_id: a.power_kw for a in appliances}
+    rows = [
+        {"appliance_id": app_id, "assigned_slot": t, "power_kw": power[app_id]}
+        for app_id, slots in assignment.items()
+        for t in slots
+    ]
+    return sorted(rows, key=lambda r: (r["assigned_slot"], r["appliance_id"]))

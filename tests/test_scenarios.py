@@ -22,6 +22,7 @@ from simulation.scenarios import (
     Scenario,
     all_scenarios,
     build_scenario,
+    contract_fixture_files,
     fixture_files,
 )
 from simulation.tariff import TARIFF_BANDS, band_for_hour, tariff_for_slots
@@ -168,13 +169,22 @@ def test_cold_wave_overloads_when_every_appliance_runs_at_requested_slot(
     assert p.overloaded_slots == ()
 
 
-def test_simultaneous_geysers_share_requested_slot(scenarios: dict[str, Scenario]) -> None:
+def test_simultaneous_geysers_stack_every_group(scenarios: dict[str, Scenario]) -> None:
     by_id = {a["appliance_id"]: a for a in scenarios["simultaneous_geysers"].appliances}
     for session in ("morning", "evening"):
-        a, b = by_id[f"geyser-group-a-{session}"], by_id[f"geyser-group-b-{session}"]
-        assert a["requested_slot"] == b["requested_slot"]
+        requested = {by_id[f"geyser-group-{g}-{session}"]["requested_slot"] for g in "abc"}
+        assert len(requested) == 1, f"{session} geysers should share one requested slot"
+    assert by_id["geyser-group-a-morning"]["requested_slot"] == 0  # 06:00
     normal = {a["appliance_id"]: a for a in scenarios["normal"].appliances}
     assert normal["geyser-group-a-morning"]["requested_slot"] != normal["geyser-group-b-morning"]["requested_slot"]
+    assert "geyser-group-c-morning" not in normal
+
+
+def test_simultaneous_geysers_uncontrolled_peak_above_normal(problems: dict[str, Problem]) -> None:
+    def peak(p: Problem) -> float:
+        return max(b + f for b, f in zip(p.baseline_kw, requested_flexible_kw(p)))
+
+    assert peak(problems["simultaneous_geysers"]) > peak(problems["normal"])
 
 
 def test_reduced_capacity_lowers_capacity_only(problems: dict[str, Problem]) -> None:
@@ -235,6 +245,25 @@ def test_fixtures_match_generator(name: str, scenarios: dict[str, Scenario]) -> 
         path = FIXTURES / filename
         assert path.exists(), f"missing fixture {path}"
         assert json.loads(path.read_text(encoding="utf-8")) == payload, f"{filename} is stale"
+
+
+def test_contract_fixtures_match_generator() -> None:
+    for filename, payload in contract_fixture_files().items():
+        path = FIXTURES / filename
+        assert path.exists(), f"missing fixture {path}"
+        assert json.loads(path.read_text(encoding="utf-8")) == payload, f"{filename} is stale"
+
+
+def test_overload_fixture_is_flat_65_5_60_and_fully_overloaded() -> None:
+    forecast = json.loads((FIXTURES / "forecast_overload.json").read_text(encoding="utf-8"))
+    assert forecast["source"] == "simulation"
+    assert len(forecast["forecast"]) == NUM_SLOTS
+    for slot in forecast["forecast"]:
+        assert (slot["baseline_kw"], slot["uncertainty_kw"], slot["capacity_kw"]) == (65.0, 5.0, 60.0)
+    apps = json.loads((FIXTURES / "appliances.json").read_text(encoding="utf-8"))
+    problem = build_problem(forecast, apps)  # overload is valid data, not an input error
+    assert problem.overloaded_slots == tuple(range(NUM_SLOTS))
+    assert set(problem.available_w) == {-10_000}
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED_SCENARIOS))

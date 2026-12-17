@@ -86,5 +86,27 @@
     "priority": "low",
     "essential": false,
     "interruptible": true
+  },
+  {
+    "appliance_id": "geyser-group-c-morning",
+    "power_kw": 10.0,
+    "required_slots": 2,
+    "earliest_slot": 0,
+    "latest_slot": 4,
+    "requested_slot": 0,
+    "priority": "high",
+    "essential": false,
+    "interruptible": true
+  },
+  {
+    "appliance_id": "geyser-group-c-evening",
+    "power_kw": 10.0,
+    "required_slots": 2,
+    "earliest_slot": 10,
+    "latest_slot": 16,
+    "requested_slot": 12,
+    "priority": "high",
+    "essential": false,
+    "interruptible": true
   }
 ]
