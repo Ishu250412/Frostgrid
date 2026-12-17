@@ -1,0 +1,150 @@
+"""Named simulation scenarios: a mock forecast, a flexible appliance list and a tariff each.
+
+Regenerate the JSON fixtures with::
+
+    python -m simulation.scenarios            # writes tests/fixtures/
+    python -m simulation.scenarios OUT_DIR
+
+All output is simulated (``"source": "simulation"``, ``forecast_source: "mock"``).
+"""
+
+import json
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from simulation.hostel import (
+    COLD_WAVE_WEATHER,
+    DEFAULT_START,
+    SOURCE,
+    HostelDay,
+    _by_hour,
+    build_forecast,
+    flexible_appliances,
+)
+from simulation.tariff import tariff_for_slots
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures"
+
+
+@dataclass(frozen=True, slots=True)
+class Scenario:
+    name: str
+    description: str
+    forecast: dict[str, Any]
+    appliances: list[dict[str, Any]]
+    tariff: list[float]
+    source: str = SOURCE
+
+
+def _same_slot_geysers(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Group B geysers requested at the same slot as group A in each session (no staggering)."""
+    by_id = {app["appliance_id"]: app for app in apps}
+    for session in ("morning", "evening"):
+        by_id[f"geyser-group-b-{session}"]["requested_slot"] = by_id[
+            f"geyser-group-a-{session}"
+        ]["requested_slot"]
+    return apps
+
+
+# Exam-week emergency loads, classified ESSENTIAL (so baseline): extra common-room heaters
+# kept on through the evening and the mess running a late-night service.
+EXAM_WEEK_EXTRA_ESSENTIAL = {
+    "common_room_heaters": _by_hour({(17, 23): 12.0}, 0.0),
+    "mess_late_service": _by_hour({(20, 21): 10.0}, 0.0),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class _Spec:
+    description: str
+    day: HostelDay
+    appliances: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] = lambda apps: apps
+
+
+_SPECS: dict[str, _Spec] = {
+    "normal": _Spec(
+        "Typical winter day (6-16 °C), 60 kW capacity, staggered geyser requests.",
+        HostelDay(),
+    ),
+    "cold_wave": _Spec(
+        "Cold wave (-2 to 6 °C): space heating raises the essential baseline and the "
+        "forecast margin widens. Running every appliance at its requested slot "
+        "overloads the 60 kW capacity.",
+        HostelDay(weather=COLD_WAVE_WEATHER, uncertainty_relative=0.09),
+    ),
+    "simultaneous_geysers": _Spec(
+        "Normal weather, but both geyser groups are requested at the same slot "
+        "(06:00 and 18:00), drawing 20 kW at once.",
+        HostelDay(),
+        _same_slot_geysers,
+    ),
+    "reduced_capacity": _Spec(
+        "Normal weather with capacity derated to 45 kW (one feeder under maintenance).",
+        HostelDay(capacity_kw=45.0),
+    ),
+    "essential_increase": _Spec(
+        "Exam week: extra essential load (common-room heaters, late mess service) in the "
+        "evening. The safe baseline alone exceeds capacity in some slots; those slots are "
+        "a baseline overload and no flexible load may run there.",
+        HostelDay(extra_essential=EXAM_WEEK_EXTRA_ESSENTIAL),
+    ),
+}
+
+SCENARIO_NAMES: tuple[str, ...] = tuple(_SPECS)
+
+
+def build_scenario(name: str, start=DEFAULT_START) -> Scenario:
+    """Build one scenario. Deterministic for a given name and start."""
+    try:
+        spec = _SPECS[name]
+    except KeyError:
+        raise ValueError(f"unknown scenario {name!r}; choose from {', '.join(SCENARIO_NAMES)}")
+    day = replace(spec.day, start=start)
+    forecast_id = f"sim-{name.replace('_', '-')}-{start.strftime('%Y%m%dT%H%M')}"
+    return Scenario(
+        name=name,
+        description=spec.description,
+        forecast=build_forecast(day, forecast_id=forecast_id, scenario=name),
+        appliances=spec.appliances(flexible_appliances()),
+        tariff=tariff_for_slots(start),
+    )
+
+
+def all_scenarios(start=DEFAULT_START) -> dict[str, Scenario]:
+    return {name: build_scenario(name, start) for name in SCENARIO_NAMES}
+
+
+def fixture_files(scenario: Scenario) -> dict[str, Any]:
+    """File name → JSON payload for one scenario."""
+    files: dict[str, Any] = {
+        f"forecast_{scenario.name}.json": scenario.forecast,
+        f"appliances_{scenario.name}.json": scenario.appliances,
+    }
+    if scenario.name == "normal":
+        files["appliances.json"] = scenario.appliances  # default list named in CLAUDE.md
+    return files
+
+
+def _dump(payload: Any) -> str:
+    return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+
+
+def write_fixtures(out_dir: Path = DEFAULT_FIXTURE_DIR) -> list[Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written = []
+    for scenario in all_scenarios().values():
+        for filename, payload in fixture_files(scenario).items():
+            path = out_dir / filename
+            path.write_text(_dump(payload), encoding="utf-8")
+            written.append(path)
+    return written
+
+
+if __name__ == "__main__":
+    target = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_FIXTURE_DIR
+    for p in write_fixtures(target):
+        print(p)
