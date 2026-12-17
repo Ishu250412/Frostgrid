@@ -107,8 +107,11 @@ def test_schedule_metrics_full() -> None:
         "peak_reduction_percent": 10.71,
         "capacity_violations": 0,
         "original_capacity_violations": 1,
-        "original_energy_cost": 342.0,
-        "optimised_energy_cost": 306.0,
+        "original_energy_cost_inr": 342.0,
+        "energy_cost_inr": 306.0,
+        # geyser starts at its requested slot 0; laundry starts at 4, requested 1 → 3 slots late.
+        "total_delay_slots": 3,
+        "priority_weighted_delay_slots": 3,  # laundry is low priority (weight 1)
     }
 
 
@@ -116,5 +119,5 @@ def test_schedule_metrics_failed_schedule_is_null_not_invented() -> None:
     m = schedule_metrics(problem(40.0, 5.0), None, [5.0] * 24)
     assert m["original_peak_kw"] == 56.0
     for key in ("optimised_peak_kw", "peak_reduction_percent", "capacity_violations",
-                "optimised_energy_cost"):
+                "energy_cost_inr", "total_delay_slots", "priority_weighted_delay_slots"):
         assert m[key] is None

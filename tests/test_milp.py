@@ -15,7 +15,7 @@ import pytest
 import optimisation.milp as milp_module
 import optimisation.scheduler as scheduler_module
 from optimisation.greedy import greedy_schedule
-from optimisation.metrics import peak_kw
+from optimisation.metrics import peak_kw, schedule_metrics
 from optimisation.milp import solve_milp
 from optimisation.models import ScheduleOutcome, ScheduleResponse, to_allocations
 from optimisation.problem import InputValidationError, build_problem
@@ -27,6 +27,7 @@ from simulation.tariff import tariff_for_slots
 FIXTURES = Path(__file__).parent / "fixtures"
 SCENARIO_FIXTURES = [
     "normal", "cold_wave", "simultaneous_geysers", "reduced_capacity", "essential_increase",
+    "greedy_trap",
 ]
 PEAK_TOLERANCE_KW = 1e-9
 
@@ -291,3 +292,124 @@ def test_optimise_is_deterministic() -> None:
     a, b = optimise(fc, apps, tariff), optimise(fc, apps, tariff)
     assert a["allocations"] == b["allocations"]
     assert a["diagnostics"]["objective"] == b["diagnostics"]["objective"]
+
+
+# --------------------------------------------------------------------------- greedy trap
+
+
+def test_greedy_trap_milp_beats_greedy_peak() -> None:
+    fc, apps, tariff = scenario("greedy_trap")
+    greedy = optimise(fc, apps, tariff, strategy="greedy")
+    milp = optimise(fc, apps, tariff)
+    assert milp["status"] == "OPTIMAL"
+    assert validate_schedule(fc, apps, milp["allocations"]) == []
+    # The trap: greedy either fails or lands on a strictly higher peak than the MILP.
+    if greedy["status"] == "FEASIBLE":
+        assert validate_schedule(fc, apps, greedy["allocations"]) == []
+        assert milp["optimised_peak_kw"] < greedy["optimised_peak_kw"]
+    else:
+        assert greedy["status"] == "INFEASIBLE"
+    assert milp["capacity_violations"] == 0
+
+
+def test_greedy_trap_blocking_placements() -> None:
+    fc, apps, tariff = scenario("greedy_trap")
+    trap_ids = {"mess-boiler-preheat", "laundry-dryer-bank"}
+
+    def slots(result: dict[str, Any]) -> dict[str, list[int]]:
+        out: dict[str, list[int]] = {}
+        for a in result["allocations"]:
+            if a["appliance_id"] in trap_ids:
+                out.setdefault(a["appliance_id"], []).append(a["assigned_slot"])
+        return out
+
+    greedy = slots(optimise(fc, apps, tariff, strategy="greedy"))
+    milp = slots(optimise(fc, apps, tariff))
+    assert set(greedy["mess-boiler-preheat"]) & set(greedy["laundry-dryer-bank"])  # stacked
+    assert not set(milp["mess-boiler-preheat"]) & set(milp["laundry-dryer-bank"])  # separated
+
+
+# --------------------------------------------------------------------------- cost and delay
+
+
+def test_diagnostics_report_cost_and_delay_from_metrics() -> None:
+    fc, apps, tariff = scenario("cold_wave")
+    result = optimise(fc, apps, tariff)
+    problem = build_problem(fc, apps)
+    assignment: dict[str, list[int]] = {}
+    for a in result["allocations"]:
+        assignment.setdefault(a["appliance_id"], []).append(a["assigned_slot"])
+    expected = schedule_metrics(problem, {k: tuple(v) for k, v in assignment.items()}, tariff)
+    diag = result["diagnostics"]
+    assert diag["energy_cost_inr"] == expected["energy_cost_inr"] > 0
+    assert diag["total_delay_slots"] == expected["total_delay_slots"]
+    assert diag["priority_weighted_delay_slots"] == expected["priority_weighted_delay_slots"]
+    assert diag["priority_weighted_delay_slots"] >= diag["total_delay_slots"]
+
+
+def test_delay_counts_start_shift_weighted_by_priority() -> None:
+    # Two 10 kW appliances requested at slot 0 with 15 kW headroom: one must move.
+    # The MILP moves the low-priority one, by exactly 1 slot.
+    fc = forecast(40.0, 5.0)
+    apps = [appliance("hi", priority="high", requested_slot=0, earliest_slot=0, latest_slot=3),
+            appliance("lo", priority="low", requested_slot=0, earliest_slot=0, latest_slot=3)]
+    result = optimise(fc, apps)
+    placed = {a["appliance_id"]: a["assigned_slot"] for a in result["allocations"]}
+    assert placed == {"hi": 0, "lo": 1}
+    assert result["diagnostics"]["total_delay_slots"] == 1
+    assert result["diagnostics"]["priority_weighted_delay_slots"] == 1
+
+
+def test_uncontrolled_has_zero_delay() -> None:
+    apps = [appliance("a", requested_slot=2, earliest_slot=0, latest_slot=5),
+            appliance("b", requested_slot=4, earliest_slot=1, latest_slot=8, priority="high")]
+    result = optimise(forecast(20.0, 2.0), apps, strategy="uncontrolled")
+    assert result["status"] == "FEASIBLE"
+    assert result["diagnostics"]["total_delay_slots"] == 0
+    assert result["diagnostics"]["priority_weighted_delay_slots"] == 0
+
+
+def test_cost_is_null_without_tariff_and_metrics_null_when_infeasible() -> None:
+    fc, apps, _ = scenario("normal")
+    assert optimise(fc, apps)["diagnostics"]["energy_cost_inr"] is None
+    diag = optimise(load("forecast_overload.json"), load("appliances.json"), [5.0] * 24)["diagnostics"]
+    assert (diag["energy_cost_inr"], diag["total_delay_slots"], diag["priority_weighted_delay_slots"]) \
+        == (None, None, None)
+
+
+# --------------------------------------------------------------------------- baseline overload
+
+
+def test_baseline_overload_with_valid_schedule_keeps_status_and_warns_admin() -> None:
+    # Slots 1 and 2: safe baseline 62 kW > 60 kW. The appliance fits elsewhere.
+    fc = forecast(20.0, 2.0)
+    for t in (1, 2):
+        fc["forecast"][t]["baseline_kw"], fc["forecast"][t]["uncertainty_kw"] = 58.0, 4.0
+    apps = [appliance(requested_slot=1, earliest_slot=0, latest_slot=5)]
+    result = optimise(fc, apps)
+    assert result["status"] == "OPTIMAL"
+    assert validate_schedule(fc, apps, result["allocations"]) == []
+    assert result["diagnostics"]["baseline_overload_slots"] == [1, 2]
+    assert result["diagnostics"]["overloaded_slots"] == [1, 2]
+    assert result["capacity_violations"] == 2  # contract: safe baseline + flexible > capacity
+    assert not {a["assigned_slot"] for a in result["allocations"]} & {1, 2}
+    message = result["diagnostics"]["message"]
+    assert "ADMINISTRATOR ACTION NEEDED" in message
+    assert "baseline alone" in message and "[1, 2]" in message
+
+
+def test_essential_increase_reports_baseline_overload_slots() -> None:
+    fc, apps, tariff = scenario("essential_increase")
+    result = optimise(fc, apps, tariff)
+    diag = result["diagnostics"]
+    assert result["status"] == "OPTIMAL"
+    assert diag["baseline_overload_slots"] == list(build_problem(fc, apps).overloaded_slots) != []
+    assert result["capacity_violations"] == len(diag["baseline_overload_slots"])
+    assert "ADMINISTRATOR ACTION NEEDED" in diag["message"]
+
+
+def test_no_overload_means_no_admin_warning() -> None:
+    fc, apps, tariff = scenario("normal")
+    diag = optimise(fc, apps, tariff)["diagnostics"]
+    assert diag["baseline_overload_slots"] == []
+    assert "ADMINISTRATOR" not in diag["message"]

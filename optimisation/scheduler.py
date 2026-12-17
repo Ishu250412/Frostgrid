@@ -85,6 +85,19 @@ def _describe(violations: Sequence[Violation]) -> str:
     return shown + (f"; and {more} more" if more > 0 else "")
 
 
+def baseline_overload_message(problem: Problem) -> str:
+    """Operator-facing explanation of a baseline overload (safe baseline alone > capacity)."""
+    slots = list(problem.overloaded_slots)
+    worst_kw = max(problem.safe_baseline_kw[t] for t in slots)
+    return (
+        f"BASELINE OVERLOAD - ADMINISTRATOR ACTION NEEDED: the baseline alone (forecast + "
+        f"uncertainty margin, before any flexible load) exceeds the {problem.capacity_kw} kW "
+        f"capacity in slots {slots} (up to {worst_kw} kW). The optimiser cannot fix this: no "
+        f"flexible load is placed in these slots, and they are counted in capacity_violations. "
+        f"Reduce essential load or raise available capacity for these slots"
+    )
+
+
 # --------------------------------------------------------------------------- strategies
 
 
@@ -182,10 +195,7 @@ def optimise(
 
     notes = list(final.notes)
     if problem.overloaded_slots:
-        notes.append(
-            f"baseline overload: safe baseline exceeds capacity in slots "
-            f"{list(problem.overloaded_slots)}; no flexible load is placed there"
-        )
+        notes.insert(0, baseline_overload_message(problem))
 
     metrics = schedule_metrics(problem, final.assignment, tariff)
     response = ScheduleResponse(
@@ -202,8 +212,12 @@ def optimise(
         else to_allocations(problem.appliances, final.assignment),
         diagnostics={
             "overloaded_slots": list(problem.overloaded_slots),
+            "baseline_overload_slots": list(problem.overloaded_slots),
             "solve_time_ms": solve_time_ms,
             "objective": final.objective,
+            "energy_cost_inr": metrics["energy_cost_inr"],
+            "total_delay_slots": metrics["total_delay_slots"],
+            "priority_weighted_delay_slots": metrics["priority_weighted_delay_slots"],
             "message": "; ".join(notes),
         },
     )

@@ -36,6 +36,9 @@ ForecastSource = Literal["ml", "seasonal_naive", "mock"]
 ScheduleStatus = Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE", "ERROR"]
 Strategy = Literal["uncontrolled", "greedy", "milp"]
 
+# Weight of one slot of delay in the MILP objective and the priority-weighted delay metric.
+PRIORITY_WEIGHT: dict[str, int] = {"high": 3, "medium": 2, "low": 1}
+
 
 def _check_schema_version(value: str) -> str:
     if value not in SUPPORTED_SCHEMA_VERSIONS:
@@ -181,8 +184,13 @@ class Diagnostics(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     overloaded_slots: list[SlotIndex] = Field(default_factory=list)
+    # Same slots as overloaded_slots: safe baseline alone > capacity (administrator action needed).
+    baseline_overload_slots: list[SlotIndex] = Field(default_factory=list)
     solve_time_ms: NonNegativeFiniteKw | None = None
     objective: Annotated[float, Field(allow_inf_nan=False)] | None = None
+    energy_cost_inr: NonNegativeFiniteKw | None = None  # flexible energy only; null without tariff
+    total_delay_slots: Annotated[StrictInt, Field(ge=0)] | None = None
+    priority_weighted_delay_slots: Annotated[StrictInt, Field(ge=0)] | None = None
     message: str | None = None
 
 

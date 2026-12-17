@@ -38,10 +38,8 @@ from typing import Literal
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
 
-from optimisation.models import Appliance, ScheduleOutcome, ScheduleStatus
+from optimisation.models import PRIORITY_WEIGHT, Appliance, ScheduleOutcome, ScheduleStatus
 from optimisation.problem import Problem, kw_to_w_ceil
-
-PRIORITY_WEIGHT: dict[str, int] = {"high": 3, "medium": 2, "low": 1}
 
 ALPHA_PER_W = 1.0
 SECONDARY_BUDGET_W = 0.25  # each of the tariff and delay terms is worth at most this much

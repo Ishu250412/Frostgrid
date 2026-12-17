@@ -346,7 +346,9 @@ def test_schedule_response_contract_example() -> None:
     )
     dumped = s.model_dump(mode="json")
     assert dumped["diagnostics"] == {
-        "overloaded_slots": [], "solve_time_ms": None, "objective": None, "message": None,
+        "overloaded_slots": [], "baseline_overload_slots": [], "solve_time_ms": None,
+        "objective": None, "energy_cost_inr": None, "total_delay_slots": None,
+        "priority_weighted_delay_slots": None, "message": None,
     }
 
 

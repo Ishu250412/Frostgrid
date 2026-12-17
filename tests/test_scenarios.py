@@ -30,6 +30,7 @@ from simulation.tariff import TARIFF_BANDS, band_for_hour, tariff_for_slots
 FIXTURES = Path(__file__).parent / "fixtures"
 EXPECTED_SCENARIOS = {
     "normal", "cold_wave", "simultaneous_geysers", "reduced_capacity", "essential_increase",
+    "greedy_trap",
 }
 
 
@@ -202,6 +203,19 @@ def test_essential_increase_reports_baseline_overload(problems: dict[str, Proble
         assert inc.available_w[t] < 0
         # Overload is reported as data, never clipped.
         assert inc.baseline_kw[t] + inc.uncertainty_kw[t] > inc.capacity_kw
+
+
+def test_greedy_trap_adds_two_non_interruptible_loads_to_normal_day(
+    scenarios: dict[str, Scenario],
+) -> None:
+    trap, normal = scenarios["greedy_trap"], scenarios["normal"]
+    assert trap.forecast["forecast"] == normal.forecast["forecast"]
+    extra = trap.appliances[len(normal.appliances):]
+    assert trap.appliances[: len(normal.appliances)] == normal.appliances
+    assert {a["appliance_id"] for a in extra} == {"mess-boiler-preheat", "laundry-dryer-bank"}
+    for app in extra:
+        assert app["interruptible"] is False and app["essential"] is False
+        assert app["latest_slot"] - app["earliest_slot"] + 1 <= 4  # tight window
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED_SCENARIOS))

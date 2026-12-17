@@ -78,6 +78,26 @@ EXAM_WEEK_EXTRA_ESSENTIAL = {
 }
 
 
+def _greedy_trap(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Two large non-interruptible loads with tight, overlapping morning windows.
+
+    Slots 3-6 (09:00-12:00) have low baseline, lowest at slots 4-5. Greedy places the
+    high-priority boiler preheat first, in the block with the lowest worst-slot load (4-5);
+    every remaining dryer block (4-5 or 5-6) then overlaps it in slot 5, stacking 40 kW there.
+    A lower-peak valid schedule exists: boiler 3-4, dryers 5-6.
+    """
+    return apps + [
+        # Mess steam-kettle boiler preheat before lunch; a preheat cycle cannot be paused.
+        {"appliance_id": "mess-boiler-preheat", "power_kw": 20.0, "required_slots": 2,
+         "earliest_slot": 3, "latest_slot": 6, "requested_slot": 3,
+         "priority": "high", "essential": False, "interruptible": False},
+        # Laundry tumble-dryer bank (4 x 5 kW) running one drying cycle on the morning wash.
+        {"appliance_id": "laundry-dryer-bank", "power_kw": 20.0, "required_slots": 2,
+         "earliest_slot": 4, "latest_slot": 6, "requested_slot": 4,
+         "priority": "medium", "essential": False, "interruptible": False},
+    ]
+
+
 @dataclass(frozen=True, slots=True)
 class _Spec:
     description: str
@@ -112,6 +132,14 @@ _SPECS: dict[str, _Spec] = {
         "evening. The safe baseline alone exceeds capacity in some slots; those slots are "
         "a baseline overload and no flexible load may run there.",
         HostelDay(extra_essential=EXAM_WEEK_EXTRA_ESSENTIAL),
+    ),
+    "greedy_trap": _Spec(
+        "Normal weather plus two 20 kW non-interruptible loads (mess boiler preheat, laundry "
+        "dryer bank) with tight overlapping morning windows. Greedy's placement of the "
+        "high-priority boiler blocks the dryers into the same slot; a lower-peak valid "
+        "schedule exists (found by the MILP).",
+        HostelDay(),
+        _greedy_trap,
     ),
 }
 

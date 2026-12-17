@@ -6,13 +6,15 @@
   slots count too; they are also listed separately as ``overloaded_slots``.
 - ``peak_reduction_percent`` is None (null) if the original peak is 0.
 - Energy cost covers FLEXIBLE energy only (the part the optimiser moves):
-  Σ tariff_t · flexible_kw_t · slot_hours. None when no tariff is given.
+  Σ tariff_t · flexible_kw_t · slot_hours, in INR (simulated tariff). None when no tariff is given.
+- Delay per appliance = |first operating slot − requested_slot| (the MILP's delay term).
+  ``total_delay_slots`` sums it; ``priority_weighted_delay_slots`` weights it high 3, medium 2, low 1.
 """
 
 import math
 from collections.abc import Sequence
 
-from optimisation.models import Assignment
+from optimisation.models import PRIORITY_WEIGHT, Assignment
 from optimisation.problem import Problem
 from optimisation.uncontrolled import uncontrolled_assignment
 
@@ -84,6 +86,24 @@ def energy_cost(
     return round(sum(p * f * slot_hours for p, f in zip(tariff, flex)), COST_DECIMALS)
 
 
+def delays(problem: Problem, assignment: Assignment) -> dict[str, int]:
+    """appliance_id → |first operating slot − requested_slot|."""
+    by_id = {a.appliance_id: a for a in problem.appliances}
+    return {
+        app_id: abs(min(slots) - by_id[app_id].requested_slot)
+        for app_id, slots in assignment.items() if slots
+    }
+
+
+def total_delay_slots(problem: Problem, assignment: Assignment) -> int:
+    return sum(delays(problem, assignment).values())
+
+
+def priority_weighted_delay_slots(problem: Problem, assignment: Assignment) -> int:
+    priority = {a.appliance_id: a.priority for a in problem.appliances}
+    return sum(PRIORITY_WEIGHT[priority[i]] * d for i, d in delays(problem, assignment).items())
+
+
 def schedule_metrics(
     problem: Problem, assignment: Assignment | None, tariff: Sequence[float] | None = None
 ) -> dict[str, float | int | None]:
@@ -97,6 +117,9 @@ def schedule_metrics(
         "peak_reduction_percent": peak_reduction_percent(original, optimised),
         "capacity_violations": None if assignment is None else capacity_violations(problem, assignment),
         "original_capacity_violations": capacity_violations(problem, uncontrolled),
-        "original_energy_cost": energy_cost(problem, uncontrolled, tariff),
-        "optimised_energy_cost": None if assignment is None else energy_cost(problem, assignment, tariff),
+        "original_energy_cost_inr": energy_cost(problem, uncontrolled, tariff),
+        "energy_cost_inr": None if assignment is None else energy_cost(problem, assignment, tariff),
+        "total_delay_slots": None if assignment is None else total_delay_slots(problem, assignment),
+        "priority_weighted_delay_slots":
+            None if assignment is None else priority_weighted_delay_slots(problem, assignment),
     }
