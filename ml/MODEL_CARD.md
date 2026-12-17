@@ -75,7 +75,7 @@ Evaluated across `654` rolling 24-hour origins (`15,696` slot predictions, strid
 
 ## Multi-Region Model Extension (`1.0.0-multiregion`)
 
-- **Model Artifact:** `ml/artifacts/multiregion_rf_model.joblib` (**13.378 MB**, `14,028,225 bytes`, `27` features adding `latitude`, `longitude`, `elevation_m`, trained on `109,464` grouped supervised rows across 6 cities in `54.322 s`, `261.54 ms` 24h inference latency).
+- **Model Artifact:** `ml/artifacts/multiregion_rf_model.joblib` (**13.378 MiB**, `14,028,225 bytes`, `27` features adding `latitude`, `longitude`, `elevation_m`, trained on `109,464` grouped supervised rows across 6 cities in `56.96 s`, `342.8 ms` 24h inference latency).
 - **Per-City 24h Test MAE & Regional Coverage (`47,088` total test slots, `2025-07-20` to `2025-12-31`):**
   - `jaipur`: `1.1927 kW` (Regional margin `+2.445 kW`, cov `95.96%` vs Jaipur-only `1.2409 kW`)
   - `new_delhi`: `1.3029 kW` (`+3.6065 kW`, cov `97.76%`)
@@ -83,6 +83,10 @@ Evaluated across `654` rolling 24-hour origins (`15,696` slot predictions, strid
   - `srinagar`: `1.5292 kW` (`+2.9747 kW`, cov `94.36%`)
   - `mumbai`: `1.2773 kW` (`+3.0597 kW`, cov `96.23%`)
   - `bengaluru`: `1.0146 kW` (`+1.9866 kW`, cov `95.64%`)
+- **Global & Pooled Coverage:** Global margin `+2.902 kW` achieves `96.53%` test coverage; regional calibration achieves `96.08%` pooled coverage.
 - **Unseen-Location Generalisation (Leave-One-City-Out holding out `shimla`):** LOCO-RF MAE `1.4920 kW`, RMSE `2.0342 kW`, empirical coverage `95.31%` (with 5-city fallback margin `+2.8933 kW`) vs Seasonal Naive `2.6476 kW`.
 - **Chronological Test Summer Note:** Test split (`2025-07-20..2025-12-31`) has `0` March–June rows; warm-weather cooling (`cooling_degree > 0`, `19,392` slots) achieves `1.2931 kW` MAE vs Seasonal Naive `2.1798 kW`. Overload (`> 60 kW`, `1,181` slots) achieves `1.6831 kW` MAE vs Seasonal Naive `6.0301 kW`.
-- **Coverage Disclaimer:** Empirical regional and global fallback margins do **not** guarantee coverage on unseen locations or novel climate/load regimes.
+- **Evaluation & Coverage Disclaimers:**
+  - Rolling 24-hour forecast origins (`stride_hours=6` or `12`) overlap and are **not** statistically independent samples.
+  - WAPE is Weighted Absolute Percentage Error (a continuous scale-normalised error metric), not classification accuracy.
+  - Slot-level empirical coverage (`96.53%` global / `96.08%` regional / `94.36%` Srinagar) is **not** a joint 24-hour simultaneous safety guarantee, nor does it guarantee coverage on unseen locations or novel climate/load regimes.
