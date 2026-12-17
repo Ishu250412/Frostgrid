@@ -1,0 +1,137 @@
+# FrostGrid ML Integration Guide (Backend & Optimisation)
+
+## Callable Entry Point
+
+Import and invoke `generate_forecast` directly from Python without notebooks or manual CSV manipulation:
+
+```python
+from ml.predict import generate_forecast
+from ml.schemas import ForecastError
+
+try:
+    response = generate_forecast(request_payload)
+    response_dict = response.model_dump(mode="json")
+except ForecastError as exc:
+    error_dict = exc.to_dict()
+```
+
+`request_payload` may be either a validated `ml.schemas.ForecastRequest` instance or a JSON-decoded Python `dict`.
+
+## Contract Status Notice
+
+At the time of implementation, `contracts/README.md` in this repository contains only a placeholder (`# contracts`) with no formal shared schema files. Therefore, `ml/schemas.py` implements the agreed Pydantic v2 schemas directly and exposes JSON-serialisable `ForecastRequest`, `ForecastResponse`, and `ForecastErrorResponse` structures for alignment with `backend/` and `optimisation/`.
+
+## Input Requirements (`ForecastRequest`)
+
+- `schema_version`: `"1.0"`
+- `facility_id`: Non-empty identifier (e.g. `"hostel-01"`)
+- `forecast_start`: Timezone-aware ISO 8601 datetime (e.g. `"2025-01-15T00:00:00+05:30"`)
+- `timezone`: IANA timezone string (default `"Asia/Kolkata"`)
+- `slot_minutes`: `60`
+- `horizon_hours`: `24`
+- `capacity_kw`: Strictly positive finite facility limit (default `60.0`)
+- `recent_observations`: List of `{timestamp, actual_baseline_kw}` strictly preceding `forecast_start`
+  - **168 complete preceding hours** enable primary Random Forest (`ml`) inference
+  - **24–167 complete preceding hours** automatically fall back to `seasonal_naive` (when `allow_fallback=True`)
+  - **< 24 preceding hours** fail with `INSUFFICIENT_HISTORY`
+- `future_weather`: Optional list of 24 contiguous hourly `{timestamp, temperature_c, humidity_pct?}` starting at `forecast_start`. When `null`/omitted and `allow_fallback=True`, inference falls back to `seasonal_naive`.
+- `allow_fallback`: Boolean (default `true`)
+- `is_mock`: Boolean (default `false`); must be `true` to emit `forecast_source="mock"`
+
+### Sample Request JSON
+
+```json
+{
+  "schema_version": "1.0",
+  "facility_id": "hostel-01",
+  "forecast_start": "2025-01-15T00:00:00+05:30",
+  "timezone": "Asia/Kolkata",
+  "slot_minutes": 60,
+  "horizon_hours": 24,
+  "capacity_kw": 60.0,
+  "recent_observations": [
+    {
+      "timestamp": "2025-01-08T00:00:00+05:30",
+      "actual_baseline_kw": 19.42
+    }
+  ],
+  "future_weather": [
+    {
+      "timestamp": "2025-01-15T00:00:00+05:30",
+      "temperature_c": 9.8,
+      "humidity_pct": 72.0
+    }
+  ]
+}
+```
+*(In production, `recent_observations` contains 168 hourly entries for ML inference or >= 24 for fallback, and `future_weather` contains 24 contiguous hourly entries.)*
+
+## Output Contract (`ForecastResponse`)
+
+Returns exactly **24 chronological, contiguous hourly slots** without clipping predictions above `capacity_kw`:
+
+```json
+{
+  "schema_version": "1.0",
+  "facility_id": "hostel-01",
+  "forecast_id": "8a4f2c90-7b31-4f88-9a21-3d7a10d5d4e2",
+  "model_version": "1.0.0",
+  "forecast_source": "ml",
+  "generated_at": "2025-01-14T23:55:00+05:30",
+  "slot_minutes": 60,
+  "horizon_hours": 24,
+  "forecast": [
+    {
+      "timestamp": "2025-01-15T00:00:00+05:30",
+      "baseline_kw": 21.845,
+      "uncertainty_kw": 2.677,
+      "capacity_kw": 60.0
+    }
+  ]
+}
+```
+
+### Downstream Optimisation Calculations
+
+For each slot in `response.forecast`, the optimisation engine computes:
+
+```python
+safe_baseline_kw = slot.baseline_kw + slot.uncertainty_kw
+available_capacity_kw = slot.capacity_kw - safe_baseline_kw
+```
+
+**Important:** Do **not** clip negative `available_capacity_kw` to `0.0`. Negative `available_capacity_kw` signals an infeasible or overloaded slot where even zero flexible load exceeds capacity after uncertainty margin.
+
+## Fallback & Error Behaviour
+
+| Condition | `allow_fallback=True` | `allow_fallback=False` |
+|---|---|---|
+| `future_weather` missing/empty (with >= 24h history) | `forecast_source = "seasonal_naive"` | `WEATHER_UNAVAILABLE` |
+| 24–167h history (with weather) | `forecast_source = "seasonal_naive"` | `INSUFFICIENT_HISTORY` |
+| Model artifact missing/unreadable (with >= 24h history) | `forecast_source = "seasonal_naive"` | `MODEL_UNAVAILABLE` |
+| < 24h history (or gap in last 24h) | `INSUFFICIENT_HISTORY` | `INSUFFICIENT_HISTORY` |
+| Missing/corrupted calibration artifact | `CALIBRATION_UNAVAILABLE` | `CALIBRATION_UNAVAILABLE` |
+| `schema_version != "1.0"` | `UNSUPPORTED_SCHEMA` | `UNSUPPORTED_SCHEMA` |
+| NaN, Inf, negative demand, duplicate TS, bad capacity | `INVALID_REQUEST` | `INVALID_REQUEST` |
+
+### Sample Error JSON
+
+```json
+{
+  "schema_version": "1.0",
+  "error_code": "INSUFFICIENT_HISTORY",
+  "message": "At least 24 complete preceding hourly observations are required immediately before forecast_start.",
+  "details": {
+    "required_minimum_hours": 24,
+    "missing_hours_in_last_24h": 12,
+    "received_observations": 12
+  }
+}
+```
+
+## AWS Deployment Considerations
+
+- **Stateless Packaging:** `baseline_rf_model.joblib` (`6.419 MB`), `model_metadata.json`, and `uncertainty_calibration.json` fit well within AWS Lambda container images, ECS tasks, or EC2 FastAPI workers.
+- **Artifact Loading:** Cache the loaded joblib model in process memory across requests rather than reloading from disk or S3 on every invocation.
+- **No Hardcoded Credentials:** No AWS SDK calls or secrets are embedded in `ml/`. Any S3 artifact sync or EventBridge/Lambda wiring should be handled by `infrastructure/` and `backend/`.
+- **Deployment Status:** AWS compatibility has **not** been live-tested in an AWS account during this phase.

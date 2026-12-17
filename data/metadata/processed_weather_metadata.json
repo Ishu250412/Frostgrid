@@ -28,7 +28,7 @@
     "timezone": "Asia/Kolkata",
     "heating_balance_temp_c": 18.0,
     "cooling_balance_temp_c": 24.0,
-    "processed_at_utc": "2026-12-17T07:13:32.643169+00:00",
+    "processed_at_utc": "2026-12-17T07:23:17.122501+00:00",
     "validation_status": "passed",
     "energy_measurements_included": false,
     "season_mapping": {
