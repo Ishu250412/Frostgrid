@@ -1,5 +1,17 @@
 # FrostGrid ML Integration Guide (Backend & Optimisation)
 
+## Runtime Environment & Deployment Artifacts
+
+- **Required Python Version:** `3.12` (verified on `3.12.6`)
+- **Runtime Dependencies (`ml/requirements.txt`):** `numpy==2.5.5`, `pandas==3.1.2`, `scikit-learn==1.10.0`, `scipy==1.18.1`, `joblib==1.6.0`, `pydantic==2.14.4`, `requests==2.34.2`, `tzdata==2026.6` (note: `ml.predict` requires no training or dev libraries)
+- **Required Production Artifacts (`ml/artifacts/` or `$FROSTGRID_ARTIFACT_DIR`):**
+  - Primary multi-region model: `ml/artifacts/multiregion_rf_model.joblib` (`13.378 MiB`), `ml/artifacts/multiregion_model_metadata.json`
+  - Primary regional/global calibration: `ml/artifacts/multiregion_uncertainty_calibration.json`
+  - Preserved Jaipur-only fallback artifacts (optional): `ml/artifacts/baseline_rf_model.joblib` (`6.419 MiB`), `ml/artifacts/model_metadata.json`, `ml/artifacts/uncertainty_calibration.json`
+- **Verified Sample Fixtures (actual generated `cold_wave` payloads):**
+  - [sample_forecast_request.json](tests/fixtures/sample_forecast_request.json) (`168` observations + `24` future weather records)
+  - [sample_forecast_response.json](tests/fixtures/sample_forecast_response.json) (`model_version: "1.0.0-multiregion"`, `forecast_source: "ml"`, slot 0 `baseline_kw: 25.792`, `uncertainty_kw: 2.445`)
+
 ## Callable Entry Point
 
 Import and invoke `generate_forecast` directly from Python without notebooks or manual CSV manipulation:
@@ -171,3 +183,14 @@ docker run --rm --platform linux/amd64 -v "$PWD:/var/task" -w /var/task python:3
   python -c 'from ml.predict import generate_forecast; from simulation.scenarios import generate_scenario; sc=generate_scenario(\"normal_winter_day\"); r=generate_forecast({\"schema_version\":\"1.0\",\"facility_id\":\"hostel-01\",\"forecast_start\":sc.forecast_start,\"recent_observations\":sc.recent_observations,\"future_weather\":sc.future_weather}); print(r.forecast_source, len(r.forecast))'
 "
 ```
+
+## Known Limitations & Remaining Blockers
+
+- **Shared `contracts/` Placeholder:** `contracts/README.md` currently contains no shared team schema files; cross-service alignment against `backend/` and `optimisation/` awaits formal contract publication.
+- **Synthetic Demand & Realised Weather:** Models are trained on synthetic hostel consumption (`is_synthetic=True`) and evaluated conditional on realised Open-Meteo weather; March–June is excluded from the chronological `2025-07-20..2025-12-31` test window.
+- **Empirical Coverage Caveats:** Slot-level 95% calibration (`96.53%` global, `96.08%` regional pooled, `94.36%` Srinagar) is not a joint 24-hour simultaneous guarantee, and abrupt cold-wave temperature drops beyond training leaf extremes can underpredict peaks.
+- **Linux / AWS Verification Blocker:** Neither Docker nor WSL2 was available on the Windows development machine (`docker` missing; `Wsl/E_ACCESSDENIED`), so Linux container and AWS Lambda deployment checks remain to be executed by infrastructure.
+
+## AI-Assisted Development Disclosure
+
+Parts of the ML, Data, and Simulation codebase, automated tests, and documentation were developed with AI assistance using **Antigravity** and **ChatGPT**, with all commands, artifacts, and metrics independently verified on the local `frostgrid` Python `3.12.6` environment.

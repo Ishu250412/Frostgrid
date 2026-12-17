@@ -312,3 +312,19 @@ def test_env_artifact_dir_and_zero_training_imports(
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+def test_committed_sample_fixtures_are_valid_and_reproducible() -> None:
+    """Verify sample request/response JSON fixtures validate and reproduce predictions."""
+    fixtures_dir = Path(__file__).parent / "fixtures"
+    req_data = json.loads(
+        (fixtures_dir / "sample_forecast_request.json").read_text(encoding="utf-8")
+    )
+    expected_resp = json.loads(
+        (fixtures_dir / "sample_forecast_response.json").read_text(encoding="utf-8")
+    )
+
+    live_resp = generate_forecast(req_data).model_dump(mode="json")
+    assert live_resp["forecast_source"] == expected_resp["forecast_source"]
+    assert live_resp["model_version"] == expected_resp["model_version"]
+    assert live_resp["forecast"] == expected_resp["forecast"]
