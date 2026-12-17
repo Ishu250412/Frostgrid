@@ -14,7 +14,13 @@ from data.prepare_data import (
     add_temporal_features,
     add_weather_features,
 )
-from ml.config import FACILITY_CAPACITY_KW, FACILITY_ID, HISTORY_HOURS, HORIZON_HOURS, TIMEZONE
+from ml.config import (
+    FACILITY_CAPACITY_KW,
+    FACILITY_ID,
+    HISTORY_HOURS,
+    HORIZON_HOURS,
+    TIMEZONE,
+)
 from simulation.config import (
     SCENARIOS_OUTPUT_DIR,
     SIMULATION_DATA_NOTICE,
