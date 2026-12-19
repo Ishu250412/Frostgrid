@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Activity, CalendarClock, LayoutDashboard, RefreshCw, Scale, ScrollText } from 'lucide-react';
 import Sidebar from './components/Sidebar.jsx';
 import TopBar from './components/TopBar.jsx';
@@ -75,6 +75,14 @@ export default function App() {
     };
   }, [scenarioId]);
 
+  const contentRef = useRef(null);
+
+  // Start every page (and every scenario) at the top instead of keeping the old scroll offset.
+  useEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }, [page, scenarioId]);
+
   const pageMeta = PAGES.find((p) => p.key === page) ?? PAGES[0];
   const primary = scenario?.runs?.[scenario.primaryKey];
   const facilityId = primary?.forecast?.facility_id ?? FACILITY_ID;
@@ -112,7 +120,7 @@ export default function App() {
         onClose={() => setNavOpen(false)}
         dataModeLabel={USE_MOCK ? 'Mock JSON (src/mock)' : `API: ${API_BASE_URL}`}
       />
-      <div className="lg:pl-64">
+      <div ref={contentRef} className="lg:pl-64">
         <TopBar
           facilityId={facilityId}
           pageLabel={pageMeta.label}
