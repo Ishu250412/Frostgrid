@@ -1,0 +1,512 @@
+{
+  "source": "simulation",
+  "currency": "INR",
+  "strategies": [
+    "uncontrolled",
+    "greedy",
+    "milp"
+  ],
+  "scenarios": [
+    {
+      "scenario": "normal",
+      "description": "Typical winter day (6-16 °C), 60 kW capacity, staggered geyser requests.",
+      "results": {
+        "uncontrolled": {
+          "status": "INFEASIBLE",
+          "strategy": "uncontrolled",
+          "peak_kw": 58.0,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 1092.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 1,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.926
+        },
+        "greedy": {
+          "status": "FEASIBLE",
+          "strategy": "greedy",
+          "peak_kw": 39.0,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 32.76,
+          "energy_cost_inr": 913.0,
+          "total_delay_slots": 24,
+          "priority_weighted_delay_slots": 49,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.976
+        },
+        "milp": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 39.0,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 32.76,
+          "energy_cost_inr": 929.5,
+          "total_delay_slots": 9,
+          "priority_weighted_delay_slots": 27,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 145.433
+        }
+      }
+    },
+    {
+      "scenario": "cold_wave",
+      "description": "Cold wave (-2 to 6 °C): space heating raises the essential baseline and the forecast margin widens. Running every appliance at its requested slot overloads the 60 kW capacity.",
+      "results": {
+        "uncontrolled": {
+          "status": "INFEASIBLE",
+          "strategy": "uncontrolled",
+          "peak_kw": 67.9,
+          "original_peak_kw": 67.9,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 1092.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 4,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.563
+        },
+        "greedy": {
+          "status": "FEASIBLE",
+          "strategy": "greedy",
+          "peak_kw": 46.1,
+          "original_peak_kw": 67.9,
+          "peak_reduction_percent": 32.11,
+          "energy_cost_inr": 913.0,
+          "total_delay_slots": 24,
+          "priority_weighted_delay_slots": 49,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.595
+        },
+        "milp": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 46.1,
+          "original_peak_kw": 67.9,
+          "peak_reduction_percent": 32.11,
+          "energy_cost_inr": 913.0,
+          "total_delay_slots": 15,
+          "priority_weighted_delay_slots": 37,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 113.006
+        }
+      }
+    },
+    {
+      "scenario": "simultaneous_geysers",
+      "description": "Normal weather, but the annex geyser group C is switched on too and all three geyser groups are requested at the same slot (06:00 and 18:00), drawing 30 kW at once. The uncontrolled peak is above the normal scenario's.",
+      "results": {
+        "uncontrolled": {
+          "status": "INFEASIBLE",
+          "strategy": "uncontrolled",
+          "peak_kw": 68.0,
+          "original_peak_kw": 68.0,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 1472.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 3,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.861
+        },
+        "greedy": {
+          "status": "FEASIBLE",
+          "strategy": "greedy",
+          "peak_kw": 43.0,
+          "original_peak_kw": 68.0,
+          "peak_reduction_percent": 36.76,
+          "energy_cost_inr": 1213.0,
+          "total_delay_slots": 25,
+          "priority_weighted_delay_slots": 52,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 1.23
+        },
+        "milp": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 43.0,
+          "original_peak_kw": 68.0,
+          "peak_reduction_percent": 36.76,
+          "energy_cost_inr": 1229.5,
+          "total_delay_slots": 11,
+          "priority_weighted_delay_slots": 31,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 158.855
+        }
+      }
+    },
+    {
+      "scenario": "reduced_capacity",
+      "description": "Normal weather with capacity derated to 45 kW (one feeder under maintenance).",
+      "results": {
+        "uncontrolled": {
+          "status": "INFEASIBLE",
+          "strategy": "uncontrolled",
+          "peak_kw": 58.0,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 1092.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 4,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.797
+        },
+        "greedy": {
+          "status": "FEASIBLE",
+          "strategy": "greedy",
+          "peak_kw": 39.0,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 32.76,
+          "energy_cost_inr": 913.0,
+          "total_delay_slots": 24,
+          "priority_weighted_delay_slots": 49,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.964
+        },
+        "milp": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 39.0,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 32.76,
+          "energy_cost_inr": 929.5,
+          "total_delay_slots": 9,
+          "priority_weighted_delay_slots": 27,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 46.789
+        }
+      }
+    },
+    {
+      "scenario": "essential_increase",
+      "description": "Exam week: extra essential load (common-room heaters, late mess service) in the evening. The safe baseline alone exceeds capacity in some slots; those slots are a baseline overload and no flexible load may run there.",
+      "results": {
+        "uncontrolled": {
+          "status": "INFEASIBLE",
+          "strategy": "uncontrolled",
+          "peak_kw": 70.5,
+          "original_peak_kw": 70.5,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 1092.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 4,
+          "baseline_overload_slots": [
+            14,
+            15
+          ],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.628
+        },
+        "greedy": {
+          "status": "FEASIBLE",
+          "strategy": "greedy",
+          "peak_kw": 58.2,
+          "original_peak_kw": 70.5,
+          "peak_reduction_percent": 17.45,
+          "energy_cost_inr": 913.0,
+          "total_delay_slots": 24,
+          "priority_weighted_delay_slots": 49,
+          "capacity_violations": 2,
+          "baseline_overload_slots": [
+            14,
+            15
+          ],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.639
+        },
+        "milp": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 58.2,
+          "original_peak_kw": 70.5,
+          "peak_reduction_percent": 17.45,
+          "energy_cost_inr": 893.0,
+          "total_delay_slots": 7,
+          "priority_weighted_delay_slots": 14,
+          "capacity_violations": 2,
+          "baseline_overload_slots": [
+            14,
+            15
+          ],
+          "locked_overload_slots": [],
+          "solve_time_ms": 55.375
+        }
+      }
+    },
+    {
+      "scenario": "greedy_trap",
+      "description": "Normal weather plus two 20 kW non-interruptible loads (mess boiler preheat, laundry dryer bank) with tight overlapping morning windows. Greedy's placement of the high-priority boiler blocks the dryers into the same slot; a lower-peak valid schedule exists (found by the MILP).",
+      "results": {
+        "uncontrolled": {
+          "status": "INFEASIBLE",
+          "strategy": "uncontrolled",
+          "peak_kw": 58.0,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 1692.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 1,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.874
+        },
+        "greedy": {
+          "status": "FEASIBLE",
+          "strategy": "greedy",
+          "peak_kw": 55.2,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 4.83,
+          "energy_cost_inr": 1513.0,
+          "total_delay_slots": 28,
+          "priority_weighted_delay_slots": 57,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 1.602
+        },
+        "milp": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 45.9,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 20.86,
+          "energy_cost_inr": 1589.5,
+          "total_delay_slots": 6,
+          "priority_weighted_delay_slots": 9,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 154.056
+        }
+      }
+    },
+    {
+      "scenario": "overload",
+      "description": "Contract case 'baseline overload': flat 65 kW baseline + 5 kW margin vs 60 kW capacity in every slot, with the default appliance list. No flexible load can be placed anywhere.",
+      "results": {
+        "uncontrolled": {
+          "status": "INFEASIBLE",
+          "strategy": "uncontrolled",
+          "peak_kw": 89.0,
+          "original_peak_kw": 89.0,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 1092.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 24,
+          "baseline_overload_slots": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.999
+        },
+        "greedy": {
+          "status": "INFEASIBLE",
+          "strategy": "greedy",
+          "peak_kw": null,
+          "original_peak_kw": 89.0,
+          "peak_reduction_percent": null,
+          "energy_cost_inr": null,
+          "total_delay_slots": null,
+          "priority_weighted_delay_slots": null,
+          "capacity_violations": null,
+          "baseline_overload_slots": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.052
+        },
+        "milp": {
+          "status": "INFEASIBLE",
+          "strategy": "milp",
+          "peak_kw": null,
+          "original_peak_kw": 89.0,
+          "peak_reduction_percent": null,
+          "energy_cost_inr": null,
+          "total_delay_slots": null,
+          "priority_weighted_delay_slots": null,
+          "capacity_violations": null,
+          "baseline_overload_slots": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.053
+        }
+      }
+    }
+  ],
+  "replanning": [
+    {
+      "scenario": "cold_wave_midday",
+      "description": "The normal day's MILP schedule (06:00 forecast; laundry requested as a morning wash, 08:00-11:00) is published. At 10:00 a severe cold-wave forecast (-8 to 0 °C, 12 % margin) arrives starting 10:00. 'laundry-01' started before 10:00 and cannot be interrupted, so the replan keeps its remaining slots (locked by rule, not by request). Keeping the previous plan would exceed capacity under the new forecast; everything not yet executed is replanned.",
+      "results": {
+        "previous": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 41.9,
+          "original_peak_kw": 58.0,
+          "peak_reduction_percent": 27.76,
+          "energy_cost_inr": 921.5,
+          "total_delay_slots": 9,
+          "priority_weighted_delay_slots": 24,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 110.699
+        },
+        "keep_previous": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 58.9,
+          "original_peak_kw": 58.9,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 0.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 2,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [
+            10,
+            12
+          ],
+          "solve_time_ms": 5.964
+        },
+        "uncontrolled": {
+          "status": "INFEASIBLE",
+          "strategy": "uncontrolled",
+          "peak_kw": 69.2,
+          "original_peak_kw": 69.2,
+          "peak_reduction_percent": 0.0,
+          "energy_cost_inr": 702.0,
+          "total_delay_slots": 0,
+          "priority_weighted_delay_slots": 0,
+          "capacity_violations": 5,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.675
+        },
+        "greedy": {
+          "status": "FEASIBLE",
+          "strategy": "greedy",
+          "peak_kw": 51.1,
+          "original_peak_kw": 69.2,
+          "peak_reduction_percent": 26.16,
+          "energy_cost_inr": 579.0,
+          "total_delay_slots": 18,
+          "priority_weighted_delay_slots": 35,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 0.601
+        },
+        "milp": {
+          "status": "OPTIMAL",
+          "strategy": "milp",
+          "peak_kw": 51.1,
+          "original_peak_kw": 69.2,
+          "peak_reduction_percent": 26.16,
+          "energy_cost_inr": 579.0,
+          "total_delay_slots": 11,
+          "priority_weighted_delay_slots": 23,
+          "capacity_violations": 0,
+          "baseline_overload_slots": [],
+          "locked_overload_slots": [],
+          "solve_time_ms": 34.847
+        }
+      }
+    }
+  ]
+}

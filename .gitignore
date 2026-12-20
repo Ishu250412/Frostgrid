@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+CLAUDE.md
+
+# Frontend
+node_modules/
+frontend/.env.local
+frontend/.env.*.local
+!frontend/src/lib/
