@@ -17,11 +17,18 @@ from optimisation.models import (
 )
 from optimisation.problem import InputValidationError
 from optimisation.scheduler import optimise as run_optimisation
+from optimisation.scenarios.tariff import tariff_for_slots
 
 
 # ---------------------------------
 # FrostGrid API Configuration
 # ---------------------------------
+
+def _as_aware(value):
+    from zoneinfo import ZoneInfo
+    dt = value if isinstance(value, datetime) else datetime.fromisoformat(value)
+    return dt if dt.tzinfo else dt.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+
 
 app = FastAPI(
     title="FrostGrid API",
@@ -267,6 +274,7 @@ def optimise_scenario(request: ScenarioOptimiseRequest):
         schedule = run_optimisation(
             forecast=forecast_response.model_dump(mode="json"),
             appliances=appliances,
+            tariff=tariff_for_slots(_as_aware(scenario.forecast_start), 24),
             strategy=request.strategy,
             time_limit_s=request.time_limit_s,
         )
@@ -278,6 +286,7 @@ def optimise_scenario(request: ScenarioOptimiseRequest):
             "metadata": scenario.metadata,
             "forecast": forecast_response.model_dump(mode="json"),
             "schedule": schedule,
+            "appliances": [a.model_dump(mode="json") for a in appliances],
         }
 
     except ForecastError as exc:
