@@ -37,10 +37,11 @@ async function getJson(path, params) {
 const facilityPath = (suffix) => `/facilities/${encodeURIComponent(FACILITY_ID)}/${suffix}`;
 
 export const LIVE_SCENARIO_ID = 'live';
+const LIVE_SCENARIOS = ['normal_winter_day', 'cold_wave', 'near_capacity_demand', 'baseline_overload', 'unexpected_demand_spike'];
 
 export async function listScenarios() {
   if (!USE_MOCK) {
-    return [{ id: LIVE_SCENARIO_ID, description: 'Latest forecast and schedule from the backend API' }];
+    return LIVE_SCENARIOS.map((id) => ({ id, description: id.replace(/_/g, ' ') }));
   }
   const ids = Object.keys(MOCKS).filter((id) => id !== 'benchmark');
   const rank = (id) => (SCENARIO_ORDER.includes(id) ? SCENARIO_ORDER.indexOf(id) : SCENARIO_ORDER.length);
@@ -54,20 +55,27 @@ export async function getScenario(id) {
     if (!raw) throw new Error(`Unknown scenario '${id}' (no src/mock/${id}.json)`);
     return normalizeScenario(raw);
   }
-  // Assumes the API returns the contract's forecast and schedule documents as-is.
-  const [forecast, schedule] = await Promise.all([
-    getJson(facilityPath('forecast')),
-    getJson(facilityPath('schedule')),
-  ]);
-  const key = schedule?.strategy ?? 'milp';
+  // Live mode: one backend call per strategy, combined into the shape the dashboard reads.
+  const strategies = ['uncontrolled', 'greedy', 'milp'];
+  const results = await Promise.all(
+    strategies.map((strategy) =>
+      client.post('/api/v1/optimise/scenario', { scenario: id, strategy }, { timeout: 60000 }).then((r) => r.data),
+    ),
+  );
+  const byKey = Object.fromEntries(strategies.map((k, i) => [k, results[i]]));
+  const base = byKey.milp;
   return normalizeScenario({
-    scenario: LIVE_SCENARIO_ID,
-    description: 'Latest published forecast and schedule from the backend API.',
-    source: forecast?.source ?? null,
-    forecast,
-    appliances: schedule?.diagnostics?.replan_appliances ?? [],
-    schedules: schedule ? { [key]: schedule } : {},
-    uncontrolled_reference_allocations: [],
+    scenario: base.scenario,
+    description: base.description,
+    source: base.forecast?.source ?? null,
+    forecast: base.forecast,
+    appliances: base.appliances ?? [],
+    schedules: {
+      uncontrolled: byKey.uncontrolled.schedule,
+      greedy: byKey.greedy.schedule,
+      milp: byKey.milp.schedule,
+    },
+    uncontrolled_reference_allocations: byKey.uncontrolled.schedule?.allocations ?? [],
   });
 }
 
